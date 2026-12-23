@@ -4,6 +4,7 @@ import {
   CalendarRange,
   ChevronRight,
   FileStack,
+  History,
   Receipt,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -12,62 +13,34 @@ const options = [
   {
     id: "standard",
     title: "Standard Bill",
-    subtitle:
-      "One customer, one order — choose dishes, quantities, and delivery if needed.",
-    hint: "Use for a single day’s catering or a one-time order.",
+    description: "One customer, one order with dishes & delivery.",
     icon: Receipt,
     path: "/orders/standard",
-    accent: {
-      iconBg: "bg-orange-500",
-      iconText: "text-white",
-      ring: "active:ring-orange-200",
-      bar: "bg-orange-500",
-    },
+    iconBox: "bg-orange-50 border-orange-100 text-orange-600",
   },
   {
     id: "tiffin",
     title: "Monthly Tiffin",
-    subtitle:
-      "Pick a date range and daily rate per dish. Mark days they skipped — total is days × rate.",
-    hint: "Best for regular tiffin over a month (one or more dishes).",
+    description: "Daily rate × days with skipped dates excluded.",
     icon: CalendarRange,
     path: "/orders/monthly-tiffin",
-    accent: {
-      iconBg: "bg-amber-500",
-      iconText: "text-white",
-      ring: "active:ring-amber-200",
-      bar: "bg-amber-500",
-    },
+    iconBox: "bg-amber-50 border-amber-100 text-amber-600",
   },
   {
     id: "datewise",
     title: "Date-wise Bill",
-    subtitle:
-      "Add several dates, then enter the dishes and amounts for each day separately.",
-    hint: "Use when the menu or qty changes day by day, then merge into one bill.",
+    description: "Different dishes & amounts for each day in one bill.",
     icon: FileStack,
     path: "/orders/datewise",
-    accent: {
-      iconBg: "bg-rose-500",
-      iconText: "text-white",
-      ring: "active:ring-rose-200",
-      bar: "bg-rose-500",
-    },
+    iconBox: "bg-rose-50 border-rose-100 text-rose-600",
   },
   {
     id: "calendar",
     title: "Calendar Bill",
-    subtitle:
-      "Add each dish once, then tap the calendar dates that dish was served.",
-    hint: "Use when the same dishes repeat on scattered dates across the month.",
+    description: "Pick dishes once, then tap dates served on a calendar.",
     icon: CalendarDays,
     path: "/orders/calendar",
-    accent: {
-      iconBg: "bg-teal-500",
-      iconText: "text-white",
-      ring: "active:ring-teal-200",
-      bar: "bg-teal-500",
-    },
+    iconBox: "bg-teal-50 border-teal-100 text-teal-600",
   },
 ];
 
@@ -75,40 +48,40 @@ const BillTypeChooser = () => {
   const navigate = useNavigate();
 
   return (
-    <div className="max-w-md mx-auto min-h-[calc(100dvh-4rem)] bg-[#fff8f3] pb-8">
-      <header className="relative overflow-hidden px-4 pt-safe pb-6">
-        <div className="absolute inset-0 bg-[#fff8f3]" />
-        <div className="absolute -top-16 -right-10 w-48 h-48 rounded-full bg-orange-200/40 blur-2xl pointer-events-none" />
-        <div className="absolute top-20 -left-12 w-36 h-36 rounded-full bg-amber-200/35 blur-2xl pointer-events-none" />
+    <div className="max-w-md mx-auto min-h-screen bg-[#FAF8F5] pb-24">
+      {/* Warm Orange Header Banner */}
+      <header className="relative bg-gradient-to-br from-orange-500 to-orange-600 px-4 pt-safe pb-6 rounded-b-[1.75rem] shadow-[0_8px_24px_-8px_rgba(249,115,22,0.5)] overflow-hidden">
+        <div className="absolute -top-12 -right-10 w-40 h-40 bg-white/10 rounded-full blur-2xl pointer-events-none" />
+        <div className="absolute -bottom-10 -left-10 w-32 h-32 bg-amber-300/15 rounded-full blur-2xl pointer-events-none" />
 
-        <div className="relative">
+        <div className="relative flex items-center gap-3">
           <button
             type="button"
             onClick={() => navigate("/home")}
             aria-label="Back"
-            className="press-scale w-9 h-9 rounded-full bg-white border border-orange-100 text-gray-800 flex items-center justify-center shadow-sm"
+            className="press-scale w-10 h-10 rounded-xl bg-white/15 border border-white/20 text-white flex items-center justify-center shrink-0 active:bg-white/25 transition-colors"
           >
             <ArrowLeft size={18} />
           </button>
 
-          <div className="mt-6">
-            <p className="text-orange-600 text-[11px] font-semibold tracking-[0.16em] uppercase">
-              Arefa's Kitchen
-            </p>
-            <h1 className="mt-1.5 text-[1.75rem] font-bold text-gray-900 leading-[1.15] tracking-tight">
-              What are you
-              <br />
-              billing today?
-            </h1>
-            <p className="mt-2 text-[13px] text-gray-600 max-w-[16rem]">
-              Pick one format — you can always go back and switch.
-            </p>
-          </div>
+          <p className="text-orange-100 text-[11px] font-semibold uppercase tracking-[0.14em]">
+            Arefa&apos;s Kitchen
+          </p>
+        </div>
+
+        <div className="relative mt-4">
+          <h1 className="text-[1.55rem] font-bold text-white leading-tight tracking-tight">
+            Create Bill
+          </h1>
+          <p className="text-orange-100 text-[13px] mt-1">
+            Choose a bill format to get started
+          </p>
         </div>
       </header>
 
-      <div className="relative px-3.5 space-y-2.5">
-        {options.map((option, index) => {
+      {/* Bill Type Cards */}
+      <main className="px-4 pt-4 space-y-3">
+        {options.map((option) => {
           const Icon = option.icon;
 
           return (
@@ -116,46 +89,46 @@ const BillTypeChooser = () => {
               key={option.id}
               type="button"
               onClick={() => navigate(option.path)}
-              className={`press-scale group w-full text-left bg-white rounded-2xl border border-orange-100/80 shadow-[0_4px_18px_-8px_rgba(249,115,22,0.28)] overflow-hidden active:scale-[0.985] ring-0 ${option.accent.ring} active:ring-4 transition`}
-              style={{ animationDelay: `${index * 40}ms` }}
+              className="press-scale group w-full text-left bg-white rounded-2xl border border-stone-200/80 shadow-[0_2px_10px_rgba(28,25,23,0.04)] p-4 flex items-center gap-3.5 active:border-orange-200 active:bg-orange-50/40 transition-colors"
             >
-              <div className="flex items-stretch">
-                <div className={`w-1.5 shrink-0 ${option.accent.bar}`} />
-
-                <div className="flex-1 flex items-start gap-3 px-3.5 py-3.5 min-w-0">
-                  <div
-                    className={`w-11 h-11 rounded-xl ${option.accent.iconBg} ${option.accent.iconText} flex items-center justify-center shrink-0 shadow-sm mt-0.5`}
-                  >
-                    <Icon size={20} strokeWidth={2.25} />
-                  </div>
-
-                  <div className="min-w-0 flex-1 pr-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-bold text-gray-400 tracking-wider">
-                        0{index + 1}
-                      </span>
-                      <p className="text-[15px] font-bold text-gray-900">
-                        {option.title}
-                      </p>
-                    </div>
-                    <p className="text-[12px] text-gray-600 mt-1 leading-relaxed">
-                      {option.subtitle}
-                    </p>
-                    <p className="text-[11px] text-orange-600/90 font-medium mt-1.5 leading-snug">
-                      {option.hint}
-                    </p>
-                  </div>
-
-                  <ChevronRight
-                    size={18}
-                    className="text-gray-300 group-active:text-orange-400 shrink-0 transition-colors"
-                  />
-                </div>
+              <div
+                className={`w-12 h-12 rounded-xl border flex items-center justify-center shrink-0 ${option.iconBox}`}
+              >
+                <Icon size={22} strokeWidth={2.1} />
               </div>
+
+              <div className="min-w-0 flex-1">
+                <h2 className="text-[15.5px] font-bold text-stone-900 leading-tight">
+                  {option.title}
+                </h2>
+                <p className="text-[12.5px] text-stone-500 mt-1 leading-snug">
+                  {option.description}
+                </p>
+              </div>
+
+              <ChevronRight
+                size={18}
+                className="text-stone-300 group-active:text-orange-500 shrink-0 transition-colors"
+              />
             </button>
           );
         })}
-      </div>
+
+        {/* Subtle History Shortcut */}
+        <button
+          type="button"
+          onClick={() => navigate("/history")}
+          className="press-scale w-full text-left rounded-2xl bg-stone-100/80 border border-stone-200/70 px-4 py-3 flex items-center justify-between gap-3 active:bg-stone-200/60 transition-colors mt-1"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <History size={16} className="text-stone-500 shrink-0" />
+            <span className="text-[12.5px] font-medium text-stone-600 truncate">
+              Need to edit an old bill? Open History
+            </span>
+          </div>
+          <ChevronRight size={15} className="text-stone-400 shrink-0" />
+        </button>
+      </main>
     </div>
   );
 };

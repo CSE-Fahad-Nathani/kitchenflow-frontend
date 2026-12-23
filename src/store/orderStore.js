@@ -35,7 +35,8 @@ const calculateGrandTotal = (state) => {
 
   return (
     itemsTotal +
-    Number(state.deliveryCharge || 0) -
+    Number(state.deliveryCharge || 0) +
+    Number(state.otherCharges || 0) -
     Number(state.discount || 0)
   );
 };
@@ -49,7 +50,9 @@ const useOrderStore = create((set) => ({
   deliveryTime: getDefaultDeliveryTime(),
   
   deliveryCharge: 0,
+  otherCharges: 0,
   discount: 0,
+  billNotes: "",
 
   items: [],
 
@@ -100,6 +103,12 @@ const useOrderStore = create((set) => ({
         grandTotal: calculateGrandTotal(newState),
       };
     }),
+
+  setBillNotes: (billNotes) =>
+    set((state) => ({
+      ...state,
+      billNotes,
+    })),
 
   addItem: () =>
     set((state) => {
@@ -156,7 +165,9 @@ const useOrderStore = create((set) => ({
         deliveryTime: order.delivery_datetime.slice(11,16),
 
         deliveryCharge: Number(order.delivery_charge),
+        otherCharges: Number(order.other_charges || 0),
         discount: Number(order.discount),
+        billNotes: order.bill_notes || "",
     
         items: order.items.map((item) => ({
           dish_id: item.dish_id,
@@ -183,7 +194,9 @@ const useOrderStore = create((set) => ({
       deliveryTime: getDefaultDeliveryTime(),
 
       deliveryCharge: 0,
+      otherCharges: 0,
       discount: 0,
+      billNotes: "",
 
       items: [],
 

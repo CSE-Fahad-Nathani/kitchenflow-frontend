@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   createDatewiseBill,
@@ -60,6 +60,7 @@ const DatewiseBill = () => {
 
   const [customer, setCustomer] = useState(initialCustomer);
   const [days, setDays] = useState(() => [emptyDay()]);
+  const [activeDayIndex, setActiveDayIndex] = useState(0);
   const [saveNewCustomer, setSaveNewCustomer] = useState(true);
   const [addingCustomer, setAddingCustomer] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -104,6 +105,7 @@ const DatewiseBill = () => {
   const resetCreateForm = () => {
     setCustomer(initialCustomer());
     setDays([emptyDay()]);
+    setActiveDayIndex(0);
     setSaveNewCustomer(true);
   };
 
@@ -184,6 +186,7 @@ const DatewiseBill = () => {
   };
 
   const handleAddDay = () => {
+    const nextIdx = days.length;
     setDays((prev) => {
       const lastDate = [...prev].reverse().find((d) => d.bill_date)?.bill_date;
       const nextDate = lastDate
@@ -191,6 +194,7 @@ const DatewiseBill = () => {
         : todayInputValue();
       return [...prev, emptyDay(nextDate)];
     });
+    setActiveDayIndex(nextIdx);
   };
 
   const handleUpdateDay = (dayIndex, patch) => {
@@ -201,6 +205,11 @@ const DatewiseBill = () => {
 
   const handleRemoveDay = (dayIndex) => {
     setDays((prev) => prev.filter((_, i) => i !== dayIndex));
+    setActiveDayIndex((prev) => {
+      if (prev === dayIndex) return Math.max(0, prev - 1);
+      if (dayIndex < prev) return prev - 1;
+      return prev;
+    });
   };
 
   const handleAddItem = (dayIndex) => {
@@ -250,24 +259,29 @@ const DatewiseBill = () => {
     for (let i = 0; i < days.length; i++) {
       const day = days[i];
       if (!day.bill_date) {
+        setActiveDayIndex(i);
         toast.warning("Missing", `Select a date for card ${i + 1}.`);
         return false;
       }
       const items = day.items || [];
       if (items.length === 0) {
+        setActiveDayIndex(i);
         toast.warning("Missing", `Add at least one item for date ${i + 1}.`);
         return false;
       }
       for (const item of items) {
         if (!item.dish_name?.trim()) {
+          setActiveDayIndex(i);
           toast.warning("Missing", "Every item needs a dish name.");
           return false;
         }
         if (!(Number(item.quantity) > 0)) {
+          setActiveDayIndex(i);
           toast.warning("Missing", "Every item needs a quantity greater than 0.");
           return false;
         }
         if (!(Number(item.price) > 0)) {
+          setActiveDayIndex(i);
           toast.warning("Missing", "Every item needs a rate greater than 0.");
           return false;
         }
@@ -443,22 +457,22 @@ const DatewiseBill = () => {
   const headerMeta = (() => {
     if (view === "create") {
       return {
-        title: "Create Date-wise Bill",
-        subtitle: "Orders grouped by date",
+        eyebrow: "Date-wise Bill",
+        title: customer.customer_name.trim() || "New Date-wise Bill",
         back: () => navigate("/orders"),
       };
     }
     if (view === "history") {
       return {
+        eyebrow: "Date-wise Bill",
         title: "Date-wise History",
-        subtitle: "Search past bills",
         back: () => setView("create"),
       };
     }
     if (view === "detail") {
       return {
-        title: "Date-wise Bill",
-        subtitle: detail?.customer_name || "Details",
+        eyebrow: "Date-wise Bill",
+        title: detail?.customer_name || "Bill Details",
         back: () => {
           setSelectedId(null);
           setDetail(null);
@@ -467,39 +481,45 @@ const DatewiseBill = () => {
       };
     }
     return {
+      eyebrow: "Date-wise Bill",
       title: "Date-wise Bill",
-      subtitle: "Multiple dates, one bill",
       back: () => navigate("/orders"),
     };
   })();
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-gray-50 pb-24">
-      <header className="relative bg-gradient-to-br from-orange-500 to-orange-600 px-4 pt-safe pb-5 rounded-b-[1.5rem] shadow-[0_8px_24px_-8px_rgba(249,115,22,0.5)] overflow-hidden">
-        <div className="absolute -top-10 -right-10 w-36 h-36 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-
-        <div className="relative flex items-start gap-2.5">
+    <div className="max-w-md mx-auto min-h-screen bg-[#FAF8F5] pb-24">
+      <header className="sticky top-0 z-20 bg-[#FAF8F5]/95 backdrop-blur-md border-b border-stone-200/70 px-4 pt-safe pb-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={headerMeta.back}
             aria-label="Back"
-            className="press-scale mt-1 w-9 h-9 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center text-white"
+            className="press-scale w-10 h-10 rounded-xl bg-white border border-stone-200/80 shadow-[0_1px_4px_rgba(28,25,23,0.05)] flex items-center justify-center text-stone-700 shrink-0"
           >
             <ArrowLeft size={18} />
           </button>
 
           <div className="min-w-0">
-            <p className="text-orange-100 text-[10px] font-semibold tracking-[0.12em] uppercase">
-              Arefa's Kitchen
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-orange-600">
+              {headerMeta.eyebrow}
             </p>
-            <h1 className="text-[1.35rem] font-bold text-white leading-tight mt-0.5 tracking-tight">
+            <h1 className="text-[1.18rem] font-bold text-stone-900 leading-tight truncate">
               {headerMeta.title}
             </h1>
-            <p className="text-orange-100/90 text-[12px] mt-0.5 truncate">
-              {headerMeta.subtitle}
-            </p>
           </div>
         </div>
+
+        {view === "create" && (
+          <button
+            type="button"
+            onClick={handleAddDay}
+            className="press-scale shrink-0 h-9 px-3 rounded-xl bg-orange-50 border border-orange-200 text-orange-600 text-[12.5px] font-bold flex items-center gap-1 active:bg-orange-100"
+          >
+            <Plus size={15} strokeWidth={2.6} />
+            Date
+          </button>
+        )}
       </header>
 
       {view === "create" && (
@@ -507,6 +527,8 @@ const DatewiseBill = () => {
           customer={customer}
           onCustomerChange={updateCustomer}
           days={days}
+          activeDayIndex={activeDayIndex}
+          onActivateDay={setActiveDayIndex}
           onAddDay={handleAddDay}
           onUpdateDay={handleUpdateDay}
           onRemoveDay={handleRemoveDay}

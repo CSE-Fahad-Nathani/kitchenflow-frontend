@@ -1,53 +1,67 @@
-import { Check, Loader2, Wallet } from "lucide-react";
+import { ChevronRight, Loader2 } from "lucide-react";
 import { formatDisplayTime } from "../utils/formatDate";
 
 const OrderHistoryRow = ({
   order,
   onClick,
   onMarkPaid,
+  onPartialPay,
   onPaidExtra,
   markingPaid = false,
+  payingPartial = false,
   payingExtra = false,
 }) => {
   const time = formatDisplayTime(order.delivery_datetime);
-  const busy = markingPaid || payingExtra;
+  const busy = markingPaid || payingPartial || payingExtra;
+  const totalAmount = Number(order.total_amount || 0);
+  const paidAmount = Number(order.paid_amount || 0);
+  const remaining = Math.max(0, Number((totalAmount - paidAmount).toFixed(2)));
+  const isPartial = !order.is_paid && paidAmount > 0 && remaining > 0;
 
   return (
-    <div className="bg-white rounded-xl border border-gray-100 shadow-[0_1px_4px_rgba(0,0,0,0.03)] px-3 py-2.5 flex items-center gap-1.5">
+    <div
+      className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 transition-colors ${
+        isPartial
+          ? "bg-blue-50/60 border-blue-200"
+          : "bg-white border-stone-200/80"
+      }`}
+    >
       <button
         type="button"
         onClick={onClick}
-        className="press-scale flex-1 min-w-0 text-left active:opacity-70"
+        className="press-scale min-w-0 flex-1 text-left active:opacity-75"
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <h3 className="font-semibold text-[13.5px] text-gray-900 truncate leading-tight">
-              {order.customer_name?.trim() || `Order #${order.order_number}`}
-            </h3>
-            <p className="text-[11.5px] text-gray-500 mt-0.5 truncate">
-              #{order.order_number}
-              <span className="text-gray-300 mx-1">·</span>
-              {time}
-            </p>
-          </div>
+        <div className="flex items-baseline gap-1.5">
+          <p className="font-bold text-[13.5px] text-stone-900 truncate leading-tight">
+            {order.customer_name?.trim() || `Order #${order.order_number}`}
+          </p>
+          <span className="text-[10px] text-stone-400 shrink-0 leading-tight tabular-nums">
+            {time}
+          </span>
+        </div>
 
-          <div className="text-right shrink-0 pl-1">
-            <p className="font-bold text-[13.5px] text-orange-500 leading-tight whitespace-nowrap">
-              ₹{Number(order.total_amount).toLocaleString("en-IN")}
-            </p>
-            <p
-              className={`text-[11px] font-semibold mt-0.5 leading-tight ${
-                order.is_paid ? "text-green-600" : "text-red-600"
+        <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+          <span className="font-semibold text-[13px] text-stone-800 tabular-nums">
+            ₹{totalAmount.toLocaleString("en-IN")}
+          </span>
+          {isPartial ? (
+            <span className="text-[13px] font-semibold text-blue-700 tabular-nums">
+              → ₹{remaining.toLocaleString("en-IN")} Due
+            </span>
+          ) : (
+            <span
+              className={`text-[10.5px] font-semibold tabular-nums ${
+                order.is_paid ? "text-emerald-600" : "text-orange-600"
               }`}
             >
-              {order.is_paid ? "Paid" : "Unpaid"}
-            </p>
-          </div>
+              · {order.is_paid ? "Paid" : "Unpaid"}
+            </span>
+          )}
         </div>
       </button>
 
-      {!order.is_paid && (
-        <div className="flex flex-col gap-1 shrink-0">
+      {!order.is_paid ? (
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             disabled={busy}
@@ -57,17 +71,33 @@ const OrderHistoryRow = ({
             }}
             aria-label="Mark paid"
             title="Mark Paid"
-            className="press-scale h-8 px-2 rounded-lg font-semibold text-[10.5px] text-green-700 bg-green-50 border border-green-200 flex items-center justify-center gap-0.5 active:bg-green-100 disabled:opacity-60 whitespace-nowrap"
+            className="press-scale h-7 px-2 rounded-lg text-[10.5px] font-semibold bg-white text-emerald-700 border border-emerald-200/80 flex items-center justify-center active:bg-emerald-50 disabled:opacity-60 whitespace-nowrap"
           >
             {markingPaid ? (
-              <Loader2 size={12} className="animate-spin" />
+              <Loader2 size={11} className="animate-spin" />
             ) : (
-              <>
-                <Check size={12} strokeWidth={2.5} />
-                Paid
-              </>
+              "Paid"
             )}
           </button>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPartialPay?.(order);
+            }}
+            aria-label="Partial payment"
+            title="Partial Payment"
+            className="press-scale h-7 px-2 rounded-lg text-[10.5px] font-semibold bg-white text-blue-700 border border-blue-200/80 flex items-center justify-center active:bg-blue-50 disabled:opacity-60 whitespace-nowrap"
+          >
+            {payingPartial ? (
+              <Loader2 size={11} className="animate-spin" />
+            ) : (
+              "Partial"
+            )}
+          </button>
+
           <button
             type="button"
             disabled={busy}
@@ -77,18 +107,24 @@ const OrderHistoryRow = ({
             }}
             aria-label="Paid extra"
             title="Paid Extra"
-            className="press-scale h-8 px-2 rounded-lg font-semibold text-[10.5px] text-amber-800 bg-amber-50 border border-amber-200 flex items-center justify-center gap-0.5 active:bg-amber-100 disabled:opacity-60 whitespace-nowrap"
+            className="press-scale h-7 px-2 rounded-lg text-[10.5px] font-semibold bg-white text-amber-800 border border-amber-200/80 flex items-center justify-center active:bg-amber-50 disabled:opacity-60 whitespace-nowrap"
           >
             {payingExtra ? (
-              <Loader2 size={12} className="animate-spin" />
+              <Loader2 size={11} className="animate-spin" />
             ) : (
-              <>
-                <Wallet size={11} strokeWidth={2.5} />
-                Credit
-              </>
+              "Credit"
             )}
           </button>
         </div>
+      ) : (
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label="View order"
+          className="text-stone-300 shrink-0 pl-1"
+        >
+          <ChevronRight size={15} />
+        </button>
       )}
     </div>
   );

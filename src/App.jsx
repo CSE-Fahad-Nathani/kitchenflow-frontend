@@ -17,11 +17,13 @@ import Credits from "./pages/Credits/Credits";
 import Settings from "./pages/Settings/Settings";
 import ToastLab from "./pages/ToastLab/ToastLab";
 import DeliveryRoute from "./pages/DeliveryRoute/DeliveryRoute";
+import BillDesigns from "./pages/BillDesigns/BillDesigns";
+import HistoryDesign from "./pages/HistoryDesign/HistoryDesign";
 
 function App() {
   return (
     <BrowserRouter>
-      <div className="min-h-screen bg-gray-50 pb-20">
+      <div className="min-h-screen bg-[#FAF8F5] pb-20">
         <Routes>
           <Route path="/" element={<Navigate to="/home" replace />} />
 
@@ -43,6 +45,8 @@ function App() {
           <Route path="/analysis" element={<Analysis />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/toast" element={<ToastLab />} />
+          <Route path="/billDesigns" element={<BillDesigns />} />
+          <Route path="/historyDesign" element={<HistoryDesign />} />
 
           <Route path="*" element={<Navigate to="/home" replace />} />
         </Routes>

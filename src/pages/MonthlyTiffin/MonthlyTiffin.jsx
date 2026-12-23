@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   createMonthlyTiffinBill,
@@ -52,6 +52,7 @@ const MonthlyTiffin = () => {
 
   const [form, setForm] = useState(initialForm);
   const [dishes, setDishes] = useState([emptyDish()]);
+  const [activeDishIndex, setActiveDishIndex] = useState(0);
   const [excludedDates, setExcludedDates] = useState([]);
   const [saveNewCustomer, setSaveNewCustomer] = useState(true);
   const [addingCustomer, setAddingCustomer] = useState(false);
@@ -110,8 +111,25 @@ const MonthlyTiffin = () => {
   const resetCreateForm = () => {
     setForm(initialForm());
     setDishes([emptyDish()]);
+    setActiveDishIndex(0);
     setExcludedDates([]);
     setSaveNewCustomer(true);
+  };
+
+  const handleAddDish = () => {
+    const nextIdx = dishes.length;
+    setDishes((prev) => [...prev, emptyDish()]);
+    setActiveDishIndex(nextIdx);
+  };
+
+  const handleRemoveDish = (index) => {
+    if (dishes.length <= 1) return;
+    setDishes((prev) => prev.filter((_, i) => i !== index));
+    setActiveDishIndex((prev) => {
+      if (prev === index) return Math.max(0, prev - 1);
+      if (index < prev) return prev - 1;
+      return prev;
+    });
   };
 
   // Drop excluded dates that fall outside the bill range
@@ -218,14 +236,17 @@ const MonthlyTiffin = () => {
     for (let i = 0; i < dishes.length; i += 1) {
       const dish = dishes[i];
       if (!dish.dish_name.trim()) {
+        setActiveDishIndex(i);
         toast.warning("Missing", `Dish ${i + 1}: name is required.`);
         return false;
       }
       if (!(Number(dish.quantity) > 0)) {
+        setActiveDishIndex(i);
         toast.warning("Missing", `Dish ${i + 1}: quantity must be > 0.`);
         return false;
       }
       if (!(Number(dish.rate_per_day) > 0)) {
+        setActiveDishIndex(i);
         toast.warning("Missing", `Dish ${i + 1}: rate/day must be > 0.`);
         return false;
       }
@@ -408,22 +429,22 @@ const MonthlyTiffin = () => {
   const headerMeta = (() => {
     if (view === "create") {
       return {
-        title: "Create Tiffin Bill",
-        subtitle: "Monthly subscription",
+        eyebrow: "Monthly Tiffin",
+        title: form.customer_name.trim() || "New Tiffin Bill",
         back: () => navigate("/orders"),
       };
     }
     if (view === "history") {
       return {
+        eyebrow: "Monthly Tiffin",
         title: "Tiffin History",
-        subtitle: "Search past bills",
         back: () => setView("create"),
       };
     }
     if (view === "detail") {
       return {
-        title: "Tiffin Bill",
-        subtitle: detail?.customer_name || "Details",
+        eyebrow: "Tiffin Bill",
+        title: detail?.customer_name || "Bill Details",
         back: () => {
           setSelectedId(null);
           setDetail(null);
@@ -432,39 +453,46 @@ const MonthlyTiffin = () => {
       };
     }
     return {
-      title: "Monthly Tiffin",
-      subtitle: "Daily tiffin billing",
+      eyebrow: "Monthly Tiffin",
+      title: "Tiffin Bill",
       back: () => navigate("/orders"),
     };
   })();
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-gray-50 pb-24">
-      <header className="relative bg-gradient-to-br from-orange-500 to-orange-600 px-4 pt-safe pb-5 rounded-b-[1.5rem] shadow-[0_8px_24px_-8px_rgba(249,115,22,0.5)] overflow-hidden">
-        <div className="absolute -top-10 -right-10 w-36 h-36 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-
-        <div className="relative flex items-start gap-2.5">
+    <div className="max-w-md mx-auto min-h-screen bg-[#FAF8F5] pb-24">
+      {/* Minimal Crisp Top Bar */}
+      <header className="sticky top-0 z-20 bg-[#FAF8F5]/95 backdrop-blur-md border-b border-stone-200/70 px-4 pt-safe pb-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={headerMeta.back}
             aria-label="Back"
-            className="press-scale mt-1 w-9 h-9 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center text-white"
+            className="press-scale w-10 h-10 rounded-xl bg-white border border-stone-200/80 shadow-[0_1px_4px_rgba(28,25,23,0.05)] flex items-center justify-center text-stone-700 shrink-0"
           >
             <ArrowLeft size={18} />
           </button>
 
           <div className="min-w-0">
-            <p className="text-orange-100 text-[10px] font-semibold tracking-[0.12em] uppercase">
-              Arefa's Kitchen
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-orange-600">
+              {headerMeta.eyebrow}
             </p>
-            <h1 className="text-[1.35rem] font-bold text-white leading-tight mt-0.5 tracking-tight">
+            <h1 className="text-[1.18rem] font-bold text-stone-900 leading-tight truncate">
               {headerMeta.title}
             </h1>
-            <p className="text-orange-100/90 text-[12px] mt-0.5 truncate">
-              {headerMeta.subtitle}
-            </p>
           </div>
         </div>
+
+        {view === "create" && (
+          <button
+            type="button"
+            onClick={handleAddDish}
+            className="press-scale shrink-0 h-9 px-3 rounded-xl bg-orange-50 border border-orange-200 text-orange-600 text-[12.5px] font-bold flex items-center gap-1 active:bg-orange-100"
+          >
+            <Plus size={15} strokeWidth={2.6} />
+            Dish
+          </button>
+        )}
       </header>
 
       {view === "create" && (
@@ -472,17 +500,15 @@ const MonthlyTiffin = () => {
           form={form}
           onFormChange={updateForm}
           dishes={dishes}
-          onAddDish={() => setDishes((prev) => [...prev, emptyDish()])}
+          activeDishIndex={activeDishIndex}
+          onActivateDish={setActiveDishIndex}
+          onAddDish={handleAddDish}
           onUpdateDish={(index, patch) =>
             setDishes((prev) =>
               prev.map((row, i) => (i === index ? { ...row, ...patch } : row))
             )
           }
-          onRemoveDish={(index) =>
-            setDishes((prev) =>
-              prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)
-            )
-          }
+          onRemoveDish={handleRemoveDish}
           excludedDates={excludedDates}
           onExcludedDatesChange={setExcludedDates}
           calc={calc}

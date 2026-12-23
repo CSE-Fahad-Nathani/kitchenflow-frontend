@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Loader2, RefreshCw, Search, Wallet } from "lucide-react";
+import { ArrowLeft, Loader2, RefreshCw, Search, Wallet, X } from "lucide-react";
 import {
   fetchOrders,
   markOrderPaid,
@@ -46,7 +46,9 @@ import DatewiseBillDetailView from "../../components/datewise/DatewiseBillDetail
 import CalendarBillHistoryRow from "../../components/calendarBill/CalendarBillHistoryRow";
 import CalendarBillDetailView from "../../components/calendarBill/CalendarBillDetailView";
 import PaidExtraModal from "../../components/credits/PaidExtraModal";
+import PartialPaymentModal from "../../components/PartialPaymentModal";
 import { createPaidExtra } from "../../api/customerCreditApi";
+import { recordPartialPayment } from "../../api/orderApi";
 
 const History = () => {
   const [activeTab, setActiveTab] = useState("standard");
@@ -65,6 +67,8 @@ const History = () => {
   const [deletingCalendar, setDeletingCalendar] = useState(false);
   const [paidExtraTarget, setPaidExtraTarget] = useState(null);
   const [payingExtra, setPayingExtra] = useState(false);
+  const [partialPayTarget, setPartialPayTarget] = useState(null);
+  const [payingPartial, setPayingPartial] = useState(false);
 
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -72,7 +76,8 @@ const History = () => {
   const [selectedTiffin, setSelectedTiffin] = useState(null);
   const [selectedDatewise, setSelectedDatewise] = useState(null);
   const [selectedCalendar, setSelectedCalendar] = useState(null);
-  const [reminderBill, setReminderBill] = useState(null);
+  const [billPreviewOrder, setBillPreviewOrder] = useState(null);
+  const [billPreviewVariant, setBillPreviewVariant] = useState("bill");
   const [tiffinPreviewBill, setTiffinPreviewBill] = useState(null);
   const [tiffinPreviewVariant, setTiffinPreviewVariant] = useState("bill");
   const [datewisePreviewBill, setDatewisePreviewBill] = useState(null);
@@ -130,6 +135,13 @@ const History = () => {
 
         if (!matchesSearch) return false;
         if (filter === "paid") return order.is_paid;
+        if (filter === "partial") {
+          return (
+            !order.is_paid &&
+            Number(order.paid_amount || 0) > 0 &&
+            Number(order.total_amount || 0) > Number(order.paid_amount || 0)
+          );
+        }
         if (filter === "unpaid") return !order.is_paid;
         return true;
       })
@@ -288,10 +300,24 @@ const History = () => {
     const total = orders.length;
     const paid = orders.filter((order) => order.is_paid).length;
     const unpaid = total - paid;
+    const partial = orders.filter(
+      (order) =>
+        !order.is_paid &&
+        Number(order.paid_amount || 0) > 0 &&
+        Number(order.total_amount || 0) > Number(order.paid_amount || 0)
+    ).length;
     const pendingAmount = orders
       .filter((order) => !order.is_paid)
-      .reduce((sum, order) => sum + Number(order.total_amount || 0), 0);
-    return { total, paid, unpaid, pendingAmount };
+      .reduce(
+        (sum, order) =>
+          sum +
+          Math.max(
+            0,
+            Number(order.total_amount || 0) - Number(order.paid_amount || 0)
+          ),
+        0
+      );
+    return { total, paid, unpaid, partial, pendingAmount };
   }, [orders]);
 
   const monthlyStats = useMemo(() => {
@@ -338,10 +364,10 @@ const History = () => {
       key={id}
       type="button"
       onClick={() => setFilter(id)}
-      className={`press-scale px-3 py-1.5 rounded-full whitespace-nowrap text-[12px] font-semibold transition ${
+      className={`press-scale px-3 h-8 rounded-xl whitespace-nowrap text-[12px] font-semibold transition tabular-nums ${
         filter === id
-          ? "bg-gradient-to-br from-orange-500 to-orange-600 text-white shadow-sm shadow-orange-500/25"
-          : "bg-white border border-gray-200 text-gray-600"
+          ? "bg-stone-900 text-white shadow-sm"
+          : "bg-white border border-stone-200/80 text-stone-600 active:bg-stone-50"
       }`}
     >
       {label}
@@ -427,7 +453,8 @@ const History = () => {
       );
 
       if (baseOrder) {
-        setReminderBill({ ...baseOrder, reminder_count });
+        setBillPreviewOrder({ ...baseOrder, reminder_count });
+        setBillPreviewVariant("reminder");
       }
 
       toast.success(
@@ -580,6 +607,50 @@ const History = () => {
 
   const openPaidExtra = (billType, bill) => {
     setPaidExtraTarget({ billType, bill });
+  };
+
+  const handleConfirmPartialPay = async ({ amount }) => {
+    if (!partialPayTarget || payingPartial) return;
+    setPayingPartial(true);
+    try {
+      const res = await recordPartialPayment(partialPayTarget.order_id, amount);
+      const updated = res?.data;
+      if (updated) {
+        setOrders((prev) =>
+          prev.map((o) =>
+            o.order_id === partialPayTarget.order_id
+              ? {
+                  ...o,
+                  paid_amount: updated.paid_amount,
+                  is_paid: updated.is_paid,
+                }
+              : o
+          )
+        );
+        setSelectedOrder((prev) =>
+          prev && prev.order_id === partialPayTarget.order_id
+            ? {
+                ...prev,
+                paid_amount: updated.paid_amount,
+                is_paid: updated.is_paid,
+              }
+            : prev
+        );
+      }
+      toast.success(
+        updated?.is_paid ? "Marked Paid" : "Partial Payment Saved",
+        res?.message || "Payment recorded."
+      );
+      setPartialPayTarget(null);
+    } catch (error) {
+      console.error(error);
+      toast.error(
+        "Failed",
+        error?.response?.data?.message || "Could not save partial payment."
+      );
+    } finally {
+      setPayingPartial(false);
+    }
   };
 
   const handleConfirmPaidExtra = async ({ amount, note }) => {
@@ -786,7 +857,7 @@ const History = () => {
   );
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-gray-50 pb-24">
+    <div className="max-w-md mx-auto min-h-screen bg-[#FAF8F5] pb-24">
       <header className="relative bg-gradient-to-br from-orange-500 to-orange-600 px-4 pt-safe pb-5 rounded-b-[1.5rem] shadow-[0_8px_24px_-8px_rgba(249,115,22,0.5)] overflow-hidden">
         <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 rounded-full blur-2xl pointer-events-none" />
 
@@ -829,71 +900,124 @@ const History = () => {
 
       <div className="px-3.5 py-3 space-y-2.5">
         {loading ? (
-          <div className="bg-white rounded-xl border border-gray-100 px-3 py-2.5 flex items-center gap-2.5">
-            <Skeleton className="w-8 h-8 rounded-lg shrink-0" />
+          <div className="bg-white rounded-2xl border border-stone-200/70 px-3.5 py-3 flex items-center gap-3">
+            <Skeleton className="w-9 h-9 rounded-xl shrink-0" />
             <div className="space-y-1.5 flex-1">
               <Skeleton className="h-2.5 w-20 rounded-md" />
-              <Skeleton className="h-4 w-24 rounded-md" />
+              <Skeleton className="h-4 w-28 rounded-md" />
             </div>
           </div>
         ) : (
-          <div className="bg-white rounded-xl border border-amber-100 px-3 py-2.5 flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-100 flex items-center justify-center shrink-0">
-              <Wallet size={15} className="text-amber-600" />
+          <button
+            type="button"
+            onClick={() =>
+              setFilter((prev) => (prev === "unpaid" ? "all" : "unpaid"))
+            }
+            className={`press-scale w-full text-left rounded-2xl border px-3.5 py-3 shadow-[0_1px_6px_rgba(28,25,23,0.04)] flex items-center justify-between gap-3 transition-colors ${
+              activeStats.pendingAmount > 0
+                ? "bg-white border-orange-200/80 active:bg-orange-50/50"
+                : "bg-white border-stone-200/80 active:bg-stone-50"
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                  activeStats.pendingAmount > 0
+                    ? "bg-orange-50 border-orange-100 text-orange-600"
+                    : "bg-emerald-50 border-emerald-100 text-emerald-600"
+                }`}
+              >
+                <Wallet size={16} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold text-stone-400 uppercase tracking-wider">
+                  Pending Amount
+                </p>
+                <p
+                  className={`text-[16px] font-extrabold leading-tight tabular-nums ${
+                    activeStats.pendingAmount > 0
+                      ? "text-orange-600"
+                      : "text-emerald-700"
+                  }`}
+                >
+                  ₹{Math.round(activeStats.pendingAmount).toLocaleString("en-IN")}
+                  <span className="text-[11.5px] font-semibold text-stone-400 ml-1.5">
+                    · {activeStats.unpaid} unpaid
+                    {activeTab === "standard" && activeStats.partial > 0
+                      ? ` (${activeStats.partial} partial)`
+                      : ""}
+                  </span>
+                </p>
+              </div>
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">
-                Pending Amount
-              </p>
-              <p className="text-[15px] font-extrabold text-amber-600 leading-tight">
-                ₹{activeStats.pendingAmount.toLocaleString("en-IN")}
-                <span className="text-[11px] font-semibold text-gray-400 ml-1.5 normal-case tracking-normal">
-                  · {activeStats.unpaid} unpaid
-                </span>
-              </p>
-            </div>
-          </div>
+            <span className="text-[11px] font-semibold text-orange-600 bg-orange-50 px-2.5 py-1 rounded-full shrink-0">
+              {filter === "unpaid" ? "Show All" : "View"}
+            </span>
+          </button>
         )}
 
-        <div className="flex gap-1.5 overflow-x-auto scrollbar-none">
+        {/* Bill-Type Tabs */}
+        <div className="flex gap-1.5 overflow-x-auto scrollbar-none bg-stone-200/60 p-1 rounded-2xl">
           {[
-            { id: "standard", label: `Standard (${standardStats.total})` },
-            { id: "monthly", label: `Monthly (${monthlyStats.total})` },
-            { id: "datewise", label: `Date-wise (${datewiseStats.total})` },
-            { id: "calendar", label: `Calendar (${calendarStats.total})` },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`press-scale px-3 py-1.5 rounded-full whitespace-nowrap text-[12px] font-semibold transition ${
-                activeTab === tab.id
-                  ? "bg-gradient-to-br from-orange-500 to-orange-600 text-white shadow-sm shadow-orange-500/25"
-                  : "bg-white border border-gray-200 text-gray-600"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+            { id: "standard", label: "Standard", count: standardStats.total },
+            { id: "monthly", label: "Monthly", count: monthlyStats.total },
+            { id: "datewise", label: "Date-wise", count: datewiseStats.total },
+            { id: "calendar", label: "Calendar", count: calendarStats.total },
+          ].map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  if (tab.id !== "standard" && filter === "partial") {
+                    setFilter("all");
+                  }
+                }}
+                className={`press-scale flex-1 min-w-fit px-3 h-8 rounded-xl whitespace-nowrap text-[12px] font-semibold transition tabular-nums ${
+                  active
+                    ? "bg-white text-stone-900 shadow-sm"
+                    : "text-stone-500 active:text-stone-800"
+                }`}
+              >
+                {tab.label} ({tab.count})
+              </button>
+            );
+          })}
         </div>
 
+        {/* Search Input with Clear Button */}
         <div className="relative">
           <Search
-            size={14}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+            size={15}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none"
           />
           <input
             type="text"
             placeholder="Search customer, mobile or order…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full h-9 bg-white border border-gray-200 rounded-xl pl-9 pr-3 text-[13px] font-medium outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-all"
+            className="w-full h-10 bg-white border border-stone-200/80 rounded-2xl pl-10 pr-9 text-[13px] font-medium text-stone-900 placeholder:text-stone-400 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-all shadow-[0_1px_4px_rgba(28,25,23,0.03)]"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-stone-100 text-stone-500 flex items-center justify-center active:bg-stone-200"
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
 
+        {/* Status Filter Pills */}
         <div className="flex gap-1.5 overflow-x-auto scrollbar-none">
           {filterBtn("all", `All (${activeStats.total})`)}
           {filterBtn("unpaid", `Unpaid (${activeStats.unpaid})`)}
+          {activeTab === "standard" &&
+            filterBtn("partial", `Partial (${activeStats.partial || 0})`)}
           {filterBtn("paid", `Paid (${activeStats.paid})`)}
         </div>
 
@@ -932,8 +1056,13 @@ const History = () => {
                         order={order}
                         onClick={() => setSelectedOrder(order)}
                         onMarkPaid={handleMarkPaid}
+                        onPartialPay={(ord) => setPartialPayTarget(ord)}
                         onPaidExtra={(ord) => openPaidExtra("standard", ord)}
                         markingPaid={markingPaidId === order.order_id}
+                        payingPartial={
+                          payingPartial &&
+                          partialPayTarget?.order_id === order.order_id
+                        }
                         payingExtra={
                           payingExtra &&
                           paidExtraTarget?.billType === "standard" &&
@@ -1081,7 +1210,9 @@ const History = () => {
         order={selectedOrder}
         onClose={() => setSelectedOrder(null)}
         onMarkPaid={handleMarkPaid}
+        onPartialPay={(ord) => setPartialPayTarget(ord)}
         onPaidExtra={(ord) => openPaidExtra("standard", ord)}
+        payingPartial={payingPartial}
         payingExtra={
           payingExtra && paidExtraTarget?.billType === "standard"
         }
@@ -1094,10 +1225,13 @@ const History = () => {
       />
 
       <BillPreviewModal
-        open={!!reminderBill}
-        order={reminderBill}
-        variant="reminder"
-        onClose={() => setReminderBill(null)}
+        open={!!billPreviewOrder}
+        order={billPreviewOrder}
+        variant={billPreviewVariant}
+        onClose={() => {
+          setBillPreviewOrder(null);
+          setBillPreviewVariant("bill");
+        }}
       />
 
       {selectedTiffin ? (
@@ -1259,6 +1393,18 @@ const History = () => {
           if (!payingExtra) setPaidExtraTarget(null);
         }}
         onConfirm={handleConfirmPaidExtra}
+      />
+
+      <PartialPaymentModal
+        open={!!partialPayTarget}
+        customerName={partialPayTarget?.customer_name || ""}
+        billTotal={partialPayTarget?.total_amount}
+        alreadyPaid={partialPayTarget?.paid_amount}
+        submitting={payingPartial}
+        onClose={() => {
+          if (!payingPartial) setPartialPayTarget(null);
+        }}
+        onConfirm={handleConfirmPartialPay}
       />
     </div>
   );
