@@ -15,11 +15,13 @@ import {
   Bell,
   Check,
   Coins,
+  ClipboardList,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchDashboardStatistics,
+  fetchMonthlyStatistics,
   fetchTodaysOrders,
 } from "../../api/dashboardApi";
 import OrderDetailsModal from "../../components/OrderDetailsModal";
@@ -33,12 +35,20 @@ import {
 import { createPaidExtra } from "../../api/customerCreditApi";
 import useOrderStore from "../../store/orderStore";
 import { Skeleton } from "../../components/Skeleton";
+import WeeklyRevenueBillboard from "./WeeklyRevenueBillboard";
 import { useToastStore } from "../../store/toastStore";
 import PaidExtraModal from "../../components/credits/PaidExtraModal";
 import PartialPaymentModal from "../../components/PartialPaymentModal";
 import { formatDisplayDate } from "../../utils/formatDate";
 
 const quickActions = [
+  {
+    title: "Kitchen List",
+    subtitle: "Dishes by date",
+    icon: ClipboardList,
+    path: "/kitchen-list",
+    iconBg: "bg-emerald-50 border-emerald-100 text-emerald-600",
+  },
   {
     title: "Delivery Route",
     subtitle: "Plan today's stops",
@@ -97,6 +107,9 @@ const Home = () => {
     open_credit_people: 0,
     today_extras_total: 0,
   });
+  const [monthlyTotal, setMonthlyTotal] = useState(null);
+  const [monthlyLoading, setMonthlyLoading] = useState(true);
+  const monthlyRequestRef = useRef(0);
   const [showRevenueModal, setShowRevenueModal] = useState(false);
   const [showPartialModal, setShowPartialModal] = useState(false);
   const [orderFilter, setOrderFilter] = useState("all");
@@ -117,6 +130,35 @@ const Home = () => {
       } else {
         setLoading(true);
       }
+
+      const now = new Date();
+      const monthRequest = ++monthlyRequestRef.current;
+      setMonthlyLoading(true);
+      fetchMonthlyStatistics(now.getMonth() + 1, now.getFullYear())
+        .then((data) => {
+          if (monthRequest !== monthlyRequestRef.current) return;
+          setMonthlyTotal({
+            label: now.toLocaleDateString("en-IN", {
+              month: "long",
+              year: "numeric",
+            }),
+            amount: Number(data?.revenue?.total_revenue || 0),
+            month: now.getMonth() + 1,
+            year: now.getFullYear(),
+            weeks: data?.weekly_revenue || [],
+          });
+        })
+        .catch((error) => {
+          console.error(error);
+          if (monthRequest === monthlyRequestRef.current) {
+            setMonthlyTotal(null);
+          }
+        })
+        .finally(() => {
+          if (monthRequest === monthlyRequestRef.current) {
+            setMonthlyLoading(false);
+          }
+        });
 
       const [dashboard, orders, partials] = await Promise.all([
         fetchDashboardStatistics(),
@@ -370,7 +412,7 @@ const Home = () => {
   return (
     <div className="max-w-md mx-auto min-h-screen bg-[#FAF8F5] pb-24">
       {/* Slim Modern Header */}
-      <header className="px-4 pt-safe pb-3 flex items-center justify-between gap-3">
+      <header className="px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-orange-600">
@@ -381,7 +423,7 @@ const Home = () => {
               {formatTodayLabel()}
             </span>
           </div>
-          <h1 className="text-[1.4rem] font-bold text-stone-900 leading-tight tracking-tight mt-0.5">
+          <h1 className="text-[1.2rem] font-bold text-stone-900 leading-tight tracking-tight">
             KitchenFlow
           </h1>
         </div>
@@ -391,33 +433,32 @@ const Home = () => {
           onClick={() => loadHome({ silent: true })}
           disabled={refreshing || loading}
           aria-label="Refresh dashboard"
-          className="press-scale w-10 h-10 rounded-xl bg-white border border-stone-200/80 shadow-[0_1px_4px_rgba(28,25,23,0.05)] flex items-center justify-center text-stone-600 active:bg-stone-50 disabled:opacity-60 shrink-0"
+          className="press-scale w-8 h-8 rounded-xl bg-white border border-stone-200/80 shadow-[0_1px_4px_rgba(28,25,23,0.05)] flex items-center justify-center text-stone-600 active:bg-stone-50 disabled:opacity-60 shrink-0"
         >
           <RefreshCw
-            size={18}
+            size={16}
             className={refreshing ? "animate-spin text-orange-500" : ""}
           />
         </button>
       </header>
 
-      <main className="px-4 space-y-3.5">
+      <main className="px-4 space-y-2">
         {/* Summary Section: Hero Card + 3-Tile Strip */}
         {loading ? (
-          <div className="space-y-2.5">
-            <div className="bg-white rounded-2xl border border-stone-200/70 p-4 space-y-3">
+          <div className="space-y-2">
+            <div className="bg-white rounded-xl border border-stone-200/70 px-3 py-3.5 space-y-2">
               <div className="flex items-center justify-between">
                 <Skeleton className="h-3 w-28 rounded-md" />
-                <Skeleton className="h-5 w-16 rounded-full" />
+                <Skeleton className="h-4 w-16 rounded-full" />
               </div>
-              <Skeleton className="h-8 w-36 rounded-lg" />
-              <Skeleton className="h-3.5 w-44 rounded-md" />
+              <Skeleton className="h-7 w-36 rounded-lg" />
             </div>
 
             <div className="grid grid-cols-3 gap-2">
               {[0, 1, 2].map((item) => (
                 <div
                   key={item}
-                  className="bg-white rounded-2xl border border-stone-200/70 p-2.5 space-y-1.5"
+                  className="bg-white rounded-xl border border-stone-200/70 px-2 py-1.5 space-y-1"
                 >
                   <Skeleton className="h-2.5 w-12 rounded-md" />
                   <Skeleton className="h-4 w-14 rounded-md" />
@@ -425,52 +466,58 @@ const Home = () => {
                 </div>
               ))}
             </div>
+            <Skeleton className="h-9 w-full rounded-xl" />
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {/* Hero Revenue & Orders Card */}
             <button
               type="button"
               onClick={() => openOrdersSheet("all")}
-              className="press-scale w-full text-left bg-white rounded-2xl border border-stone-200/80 shadow-[0_2px_12px_rgba(28,25,23,0.05)] p-4 active:border-orange-200 transition-colors"
+              className="press-scale w-full text-left bg-white rounded-xl border border-stone-200/80 shadow-[0_2px_12px_rgba(28,25,23,0.05)] px-3 py-3.5 active:border-orange-200 transition-colors"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-stone-400">
                   Today&apos;s Revenue
                 </span>
-                <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full">
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-orange-600 bg-orange-50 px-2 rounded-full">
                   Orders
                   <ChevronRight size={13} strokeWidth={2.5} />
                 </span>
               </div>
 
-              <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                <p className="text-[2rem] font-bold text-stone-900 leading-none tracking-tight tabular-nums">
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <p className="text-[1.6rem] font-bold text-stone-900 leading-none tracking-tight tabular-nums">
                   {formatRupees(stats.today_revenue)}
                 </p>
-                <span className="text-[12px] font-semibold text-stone-600 tabular-nums">
-                  {stats.today_orders}{" "}
-                  {Number(stats.today_orders) === 1 ? "order" : "orders"}
-                </span>
-              </div>
-
-              <div className="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between text-[12px]">
-                <span className="inline-flex items-center gap-1.5 text-emerald-700 font-medium tabular-nums">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  {paidOrdersCount} paid
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1.5 font-medium tabular-nums ${
-                    unpaidOrdersCount > 0 ? "text-orange-600" : "text-stone-400"
-                  }`}
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      unpaidOrdersCount > 0 ? "bg-orange-500" : "bg-stone-300"
-                    }`}
-                  />
-                  {unpaidOrdersCount} unpaid
-                </span>
+                <div className="text-right">
+                  <p className="text-[11.5px] font-semibold text-stone-600 leading-tight tabular-nums">
+                    {stats.today_orders}{" "}
+                    {Number(stats.today_orders) === 1 ? "order" : "orders"}
+                  </p>
+                  <div className="flex items-center justify-end gap-2 text-[11px] leading-tight mt-0.5">
+                    <span className="inline-flex items-center gap-1 text-emerald-700 font-medium tabular-nums">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      {paidOrdersCount} paid
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 font-medium tabular-nums ${
+                        unpaidOrdersCount > 0
+                          ? "text-orange-600"
+                          : "text-stone-400"
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          unpaidOrdersCount > 0
+                            ? "bg-orange-500"
+                            : "bg-stone-300"
+                        }`}
+                      />
+                      {unpaidOrdersCount} unpaid
+                    </span>
+                  </div>
+                </div>
               </div>
             </button>
 
@@ -479,29 +526,31 @@ const Home = () => {
               <button
                 type="button"
                 onClick={() => openOrdersSheet("unpaid")}
-                className={`press-scale text-left rounded-2xl border p-2.5 shadow-[0_1px_4px_rgba(28,25,23,0.04)] transition-colors ${
+                className={`press-scale text-left rounded-xl border px-2 py-1.5 shadow-[0_1px_4px_rgba(28,25,23,0.04)] transition-colors ${
                   hasPending
                     ? "bg-orange-50/70 border-orange-200/80 active:bg-orange-50"
                     : "bg-white border-stone-200/80 active:bg-stone-50"
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <Clock
-                    size={13}
-                    className={
-                      hasPending ? "text-orange-600" : "text-stone-400"
-                    }
-                  />
+                  <div className="flex items-center gap-1 min-w-0">
+                    <Clock
+                      size={12}
+                      className={`shrink-0 ${
+                        hasPending ? "text-orange-600" : "text-stone-400"
+                      }`}
+                    />
+                    <p className="text-[9.5px] font-semibold uppercase tracking-wide text-stone-500 truncate">
+                      Pending
+                    </p>
+                  </div>
                   <ChevronRight
                     size={12}
-                    className={
+                    className={`shrink-0 max-[359px]:hidden ${
                       hasPending ? "text-orange-400" : "text-stone-300"
-                    }
+                    }`}
                   />
                 </div>
-                <p className="text-[9.5px] font-semibold uppercase tracking-wider text-stone-500 mt-1.5 truncate">
-                  Pending
-                </p>
                 <p
                   className={`text-[14.5px] font-bold mt-0.5 leading-tight tabular-nums truncate ${
                     hasPending ? "text-orange-600" : "text-stone-900"
@@ -517,25 +566,31 @@ const Home = () => {
               <button
                 type="button"
                 onClick={() => setShowPartialModal(true)}
-                className={`press-scale text-left rounded-2xl border p-2.5 shadow-[0_1px_4px_rgba(28,25,23,0.04)] transition-colors ${
+                className={`press-scale text-left rounded-xl border px-2 py-1.5 shadow-[0_1px_4px_rgba(28,25,23,0.04)] transition-colors ${
                   hasPartial
                     ? "bg-blue-50/70 border-blue-200/80 active:bg-blue-50"
                     : "bg-white border-stone-200/80 active:bg-stone-50"
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <Coins
-                    size={13}
-                    className={hasPartial ? "text-blue-600" : "text-stone-400"}
-                  />
+                  <div className="flex items-center gap-1 min-w-0">
+                    <Coins
+                      size={12}
+                      className={`shrink-0 ${
+                        hasPartial ? "text-blue-600" : "text-stone-400"
+                      }`}
+                    />
+                    <p className="text-[9.5px] font-semibold uppercase tracking-wide text-stone-500 truncate">
+                      Partial
+                    </p>
+                  </div>
                   <ChevronRight
                     size={12}
-                    className={hasPartial ? "text-blue-400" : "text-stone-300"}
+                    className={`shrink-0 max-[359px]:hidden ${
+                      hasPartial ? "text-blue-400" : "text-stone-300"
+                    }`}
                   />
                 </div>
-                <p className="text-[9.5px] font-semibold uppercase tracking-wider text-stone-500 mt-1.5 truncate">
-                  Partial
-                </p>
                 <p
                   className={`text-[14.5px] font-bold mt-0.5 leading-tight tabular-nums truncate ${
                     hasPartial ? "text-blue-700" : "text-stone-900"
@@ -554,15 +609,20 @@ const Home = () => {
               <button
                 type="button"
                 onClick={() => navigate("/credits")}
-                className="press-scale text-left bg-white rounded-2xl border border-stone-200/80 p-2.5 shadow-[0_1px_4px_rgba(28,25,23,0.04)] active:bg-stone-50 transition-colors"
+                className="press-scale text-left bg-white rounded-xl border border-stone-200/80 px-2 py-1.5 shadow-[0_1px_4px_rgba(28,25,23,0.04)] active:bg-stone-50 transition-colors"
               >
                 <div className="flex items-center justify-between gap-1">
-                  <Wallet size={13} className="text-amber-600" />
-                  <ChevronRight size={12} className="text-stone-300" />
+                  <div className="flex items-center gap-1 min-w-0">
+                    <Wallet size={12} className="shrink-0 text-amber-600" />
+                    <p className="text-[9.5px] font-semibold uppercase tracking-wide text-stone-500 truncate">
+                      Credit
+                    </p>
+                  </div>
+                  <ChevronRight
+                    size={12}
+                    className="shrink-0 max-[359px]:hidden text-stone-300"
+                  />
                 </div>
-                <p className="text-[9.5px] font-semibold uppercase tracking-wider text-stone-500 mt-1.5 truncate">
-                  Credit
-                </p>
                 <p className="text-[14.5px] font-bold text-amber-700 mt-0.5 leading-tight tabular-nums truncate">
                   {formatRupees(stats.open_credit_total)}
                 </p>
@@ -574,14 +634,43 @@ const Home = () => {
                 </p>
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => navigate("/analysis")}
+              className="press-scale w-full rounded-xl border border-stone-200/80 bg-white px-3 py-2 shadow-[0_1px_4px_rgba(28,25,23,0.04)] flex items-center justify-between gap-2 text-left active:border-orange-200 transition-colors"
+            >
+              <span className="min-w-0 flex flex-wrap items-baseline gap-x-1.5">
+                <span className="text-[12.5px] font-semibold text-stone-800">
+                  This Month Total
+                </span>
+                <span className="text-[10.5px] text-stone-500">
+                  All bills
+                </span>
+              </span>
+              <span className="flex items-center gap-1.5 shrink-0">
+                {monthlyLoading && !monthlyTotal ? (
+                  <Skeleton className="h-4 w-20 rounded-md" />
+                ) : (
+                  <span className="text-[15px] font-bold text-stone-900 tabular-nums">
+                    {monthlyTotal
+                      ? `₹${monthlyTotal.amount.toLocaleString("en-IN", {
+                          maximumFractionDigits: 2,
+                        })}`
+                      : "—"}
+                  </span>
+                )}
+                <ChevronRight size={15} className="text-stone-400" />
+              </span>
+            </button>
           </div>
         )}
 
         {/* Primary CTA: New Order */}
         {loading ? (
-          <div className="bg-white rounded-2xl border border-stone-200/70 p-4 flex items-center gap-3">
-            <Skeleton className="w-10 h-10 rounded-xl shrink-0" />
-            <div className="flex-1 space-y-1.5">
+          <div className="bg-white rounded-xl border border-stone-200/70 px-3 py-3 flex items-center gap-2.5">
+            <Skeleton className="w-8 h-8 rounded-lg shrink-0" />
+            <div className="flex-1 space-y-1">
               <Skeleton className="h-3.5 w-24 rounded-md" />
               <Skeleton className="h-2.5 w-32 rounded-md" />
             </div>
@@ -590,73 +679,77 @@ const Home = () => {
           <button
             type="button"
             onClick={() => navigate("/orders")}
-            className="press-scale w-full bg-gradient-to-br from-orange-500 to-orange-600 rounded-2xl px-4 py-3.5 shadow-[0_8px_20px_-6px_rgba(249,115,22,0.55)] text-white flex items-center justify-between gap-3"
+            className="press-scale w-full bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl px-3 py-3 shadow-[0_6px_16px_-6px_rgba(249,115,22,0.55)] text-white flex items-center justify-between gap-3"
           >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
-                <Plus size={22} strokeWidth={2.5} />
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                <Plus size={18} strokeWidth={2.5} />
               </div>
               <div className="text-left">
-                <h2 className="text-[16px] font-bold leading-tight tracking-tight">
+                <h2 className="text-[14.5px] font-bold leading-tight tracking-tight">
                   New Order
                 </h2>
-                <p className="text-orange-100 text-[12px] mt-0.5">
+                <p className="text-orange-100 text-[11px] leading-tight">
                   Create bill &amp; share with customer
                 </p>
               </div>
             </div>
-            <ChevronRight size={20} className="text-orange-100 shrink-0" />
+            <ChevronRight size={18} className="text-orange-100 shrink-0" />
           </button>
         )}
 
-        {/* 2x2 Quick Actions Grid */}
-        <section className="pt-0.5">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-stone-400 px-0.5 mb-2">
+        {/* Quick Actions Grid */}
+        <section>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-stone-400 px-0.5 mb-1.5">
             Quick Actions
           </p>
 
           {loading ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              {[0, 1, 2, 3].map((item) => (
+            <div className="grid grid-cols-2 gap-2">
+              {[0, 1, 2, 3, 4].map((item) => (
                 <div
                   key={item}
-                  className="bg-white rounded-2xl border border-stone-200/70 p-3.5 space-y-2.5"
+                  className={`bg-white rounded-xl border border-stone-200/70 px-2.5 py-2 flex items-center gap-2 ${
+                    item === quickActions.length - 1 &&
+                    quickActions.length % 2 === 1
+                      ? "col-span-2"
+                      : ""
+                  }`}
                 >
-                  <Skeleton className="w-9 h-9 rounded-xl" />
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-3.5 w-24 rounded-md" />
-                    <Skeleton className="h-2.5 w-20 rounded-md" />
+                  <Skeleton className="w-7 h-7 rounded-lg shrink-0" />
+                  <div className="space-y-1">
+                    <Skeleton className="h-3 w-20 rounded-md" />
+                    <Skeleton className="h-2.5 w-16 rounded-md" />
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2.5">
-              {quickActions.map((item) => {
+            <div className="grid grid-cols-2 gap-2">
+              {quickActions.map((item, index) => {
                 const Icon = item.icon;
+                const fullWidth =
+                  index === quickActions.length - 1 &&
+                  quickActions.length % 2 === 1;
                 return (
                   <button
                     key={item.title}
                     type="button"
                     onClick={() => navigate(item.path)}
-                    className="press-scale text-left bg-white rounded-2xl border border-stone-200/80 shadow-[0_1px_6px_rgba(28,25,23,0.04)] p-3.5 flex flex-col justify-between min-h-[106px] active:border-orange-200 transition-colors"
+                    className={`press-scale text-left bg-white rounded-xl border border-stone-200/80 shadow-[0_1px_6px_rgba(28,25,23,0.04)] px-2 py-2 flex items-center gap-2 max-[359px]:gap-1.5 max-[359px]:px-1.5 min-h-[48px] active:border-orange-200 transition-colors ${
+                      fullWidth ? "col-span-2" : ""
+                    }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div
-                        className={`w-9 h-9 rounded-xl border flex items-center justify-center ${item.iconBg}`}
-                      >
-                        <Icon size={18} />
-                      </div>
-                      <ChevronRight
-                        size={15}
-                        className="text-stone-300 mt-0.5 shrink-0"
-                      />
+                    <div
+                      className={`w-7 h-7 max-[359px]:w-6 max-[359px]:h-6 rounded-lg border flex items-center justify-center shrink-0 ${item.iconBg}`}
+                    >
+                      <Icon size={15} />
                     </div>
-                    <div className="mt-3">
-                      <h3 className="font-semibold text-[14px] text-stone-900 leading-tight">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-semibold text-[13px] max-[359px]:text-[12px] text-stone-900 leading-tight break-words">
                         {item.title}
                       </h3>
-                      <p className="text-[11.5px] text-stone-500 mt-0.5 leading-snug">
+                      <p className="text-[10.5px] text-stone-500 leading-tight break-words">
                         {item.subtitle}
                       </p>
                     </div>
@@ -666,6 +759,16 @@ const Home = () => {
             </div>
           )}
         </section>
+
+        {loading ? (
+          <Skeleton className="w-full h-[48px] rounded-xl" />
+        ) : (
+          <WeeklyRevenueBillboard
+            monthlyTotal={monthlyTotal}
+            loading={monthlyLoading}
+            onClick={() => navigate("/analysis")}
+          />
+        )}
       </main>
 
       {/* Upgraded Today's Orders Bottom Sheet */}

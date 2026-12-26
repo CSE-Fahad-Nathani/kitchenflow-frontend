@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Bell,
   Check,
@@ -163,8 +163,38 @@ const OrderDetailsModal = ({
 }) => {
   const toast = useToastStore();
   const billRef = useRef(null);
+  const ghostClickTimerRef = useRef(null);
+  const ghostClickHandlerRef = useRef(null);
   const [showDownloadMenu, setShowDownloadMenu] = useState(false);
   const [exporting, setExporting] = useState(null);
+
+  const stopGhostClickGuard = () => {
+    if (ghostClickHandlerRef.current) {
+      document.removeEventListener("click", ghostClickHandlerRef.current, true);
+      ghostClickHandlerRef.current = null;
+    }
+    if (ghostClickTimerRef.current) {
+      window.clearTimeout(ghostClickTimerRef.current);
+      ghostClickTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => stopGhostClickGuard, []);
+
+  const ignoreGhostClick = () => {
+    stopGhostClickGuard();
+
+    const swallow = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+
+    ghostClickHandlerRef.current = swallow;
+    document.addEventListener("click", swallow, true);
+    ghostClickTimerRef.current = window.setTimeout(() => {
+      stopGhostClickGuard();
+    }, 450);
+  };
 
   if (!open || !order) return null;
 
@@ -205,7 +235,11 @@ const OrderDetailsModal = ({
     URL.revokeObjectURL(url);
   };
 
-  const handleDownloadImage = async () => {
+  const handleDownloadImage = async (event) => {
+    event?.preventDefault();
+    event?.stopPropagation();
+    ignoreGhostClick();
+
     try {
       setExporting("image");
       setShowDownloadMenu(false);
@@ -232,7 +266,11 @@ const OrderDetailsModal = ({
     }
   };
 
-  const handleDownloadPdf = async () => {
+  const handleDownloadPdf = async (event) => {
+    event?.preventDefault();
+    event?.stopPropagation();
+    ignoreGhostClick();
+
     try {
       setExporting("pdf");
       setShowDownloadMenu(false);
@@ -316,12 +354,28 @@ Thank you for your order!`;
   return (
     <div
       className="fixed inset-0 z-[9999] bg-black/45 backdrop-blur-[2px] flex items-end"
-      onClick={onClose}
+      onClick={() => {
+        if (exporting) return;
+        onClose();
+      }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md mx-auto bg-white rounded-t-3xl max-h-[90dvh] overflow-hidden animate-slide-up shadow-[0_-8px_40px_rgba(0,0,0,0.15)] flex flex-col"
+        className="relative w-full max-w-md mx-auto bg-white rounded-t-3xl max-h-[90dvh] overflow-hidden animate-slide-up shadow-[0_-8px_40px_rgba(0,0,0,0.15)] flex flex-col"
       >
+        {exporting && (
+          <div
+            className="absolute inset-0 z-[60] bg-white/80 backdrop-blur-[1px] flex flex-col items-center justify-center gap-2"
+            role="status"
+            aria-live="polite"
+            aria-busy="true"
+          >
+            <Loader2 size={28} className="animate-spin text-orange-500" />
+            <p className="text-[13px] font-semibold text-gray-700">
+              {exporting === "pdf" ? "Saving PDF…" : "Saving image…"}
+            </p>
+          </div>
+        )}
         {/* Compact header with Edit / Delete / Close */}
         <div className="shrink-0 px-4 pt-2.5 pb-3 border-b border-gray-100">
           <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-3" />
@@ -345,10 +399,11 @@ Thank you for your order!`;
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
+                disabled={!!exporting}
                 onClick={() => onEdit(order)}
                 aria-label="Edit order"
                 title="Edit"
-                className="press-scale w-8 h-8 rounded-lg bg-orange-50 border border-orange-200 flex items-center justify-center text-orange-600 active:bg-orange-100"
+                className="press-scale w-8 h-8 rounded-lg bg-orange-50 border border-orange-200 flex items-center justify-center text-orange-600 active:bg-orange-100 disabled:opacity-60"
               >
                 <Pencil size={14} />
               </button>
@@ -356,10 +411,11 @@ Thank you for your order!`;
               {showDelete && (
                 <button
                   type="button"
+                  disabled={!!exporting}
                   onClick={() => onDelete(order.order_id)}
                   aria-label="Delete order"
                   title="Delete"
-                  className="press-scale w-8 h-8 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 active:bg-rose-100"
+                  className="press-scale w-8 h-8 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 active:bg-rose-100 disabled:opacity-60"
                 >
                   <Trash2 size={14} />
                 </button>
@@ -367,9 +423,10 @@ Thank you for your order!`;
 
               <button
                 type="button"
+                disabled={!!exporting}
                 onClick={onClose}
                 aria-label="Close"
-                className="press-scale w-8 h-8 rounded-lg bg-gray-50 border border-gray-200 flex items-center justify-center text-gray-500 active:bg-gray-100"
+                className="press-scale w-8 h-8 rounded-lg bg-gray-50 border border-gray-200 flex items-center justify-center text-gray-500 active:bg-gray-100 disabled:opacity-60"
               >
                 <X size={16} />
               </button>
@@ -589,8 +646,11 @@ Thank you for your order!`;
           {onReminder && (
             <button
               type="button"
+              disabled={!!exporting}
               onClick={() => onReminder(order.order_id)}
-              className="press-scale w-full flex items-center justify-between rounded-xl border border-orange-100 bg-orange-50/80 px-3 py-2 text-left active:bg-orange-100/70 transition-colors"
+              className={`press-scale w-full flex items-center justify-between rounded-xl border border-orange-100 bg-orange-50/80 px-3 py-2 text-left active:bg-orange-100/70 transition-colors disabled:opacity-60 ${
+                showDownloadMenu || exporting ? "pointer-events-none" : ""
+              }`}
             >
               <span className="flex items-center gap-2 text-[12.5px] font-semibold text-gray-700">
                 <span className="w-6 h-6 rounded-lg bg-white border border-orange-100 flex items-center justify-center text-orange-500">
@@ -608,7 +668,7 @@ Thank you for your order!`;
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                disabled={payingExtra || payingPartial}
+                disabled={payingExtra || payingPartial || !!exporting}
                 onClick={() => onMarkPaid(order.order_id)}
                 className="press-scale h-10 rounded-xl text-[12px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 flex items-center justify-center gap-1 active:bg-emerald-100 transition-colors disabled:opacity-60"
               >
@@ -617,7 +677,7 @@ Thank you for your order!`;
               </button>
               <button
                 type="button"
-                disabled={payingExtra || payingPartial}
+                disabled={payingExtra || payingPartial || !!exporting}
                 onClick={() => onPartialPay?.(order)}
                 className="press-scale h-10 rounded-xl text-[12px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 flex items-center justify-center gap-1 active:bg-blue-100 transition-colors disabled:opacity-60"
               >
@@ -625,7 +685,7 @@ Thank you for your order!`;
               </button>
               <button
                 type="button"
-                disabled={payingExtra || payingPartial}
+                disabled={payingExtra || payingPartial || !!exporting}
                 onClick={() => onPaidExtra?.(order)}
                 className="press-scale h-10 rounded-xl text-[12px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 flex items-center justify-center gap-1 active:bg-amber-100 transition-colors disabled:opacity-60"
               >
@@ -634,12 +694,15 @@ Thank you for your order!`;
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2 relative">
+          <div className="grid grid-cols-2 gap-2 relative z-20">
             <div className="relative">
               <button
                 type="button"
                 disabled={!!exporting}
-                onClick={() => setShowDownloadMenu((prev) => !prev)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setShowDownloadMenu((prev) => !prev);
+                }}
                 className="press-scale w-full h-10 rounded-xl text-[12.5px] font-semibold text-gray-800 bg-gray-50 border border-gray-200 flex items-center justify-center gap-1.5 active:bg-gray-100 transition-colors disabled:opacity-60"
               >
                 {exporting ? (
@@ -662,31 +725,43 @@ Thank you for your order!`;
               </button>
 
               {showDownloadMenu && !exporting && (
-                <div className="absolute bottom-full left-0 right-0 mb-2 bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden z-10">
+                <>
                   <button
                     type="button"
-                    onClick={handleDownloadImage}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-[12.5px] font-medium text-gray-800 active:bg-orange-50 border-b border-gray-100"
-                  >
-                    <ImageIcon size={15} className="text-orange-500" />
-                    Image (PNG)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDownloadPdf}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-[12.5px] font-medium text-gray-800 active:bg-orange-50"
-                  >
-                    <FileText size={15} className="text-orange-500" />
-                    PDF
-                  </button>
-                </div>
+                    aria-label="Close download menu"
+                    className="fixed inset-0 z-40 cursor-default"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setShowDownloadMenu(false);
+                    }}
+                  />
+                  <div className="absolute bottom-full left-0 right-0 mb-2 bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden z-50">
+                    <button
+                      type="button"
+                      onClick={handleDownloadImage}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-[12.5px] font-medium text-gray-800 active:bg-orange-50 border-b border-gray-100"
+                    >
+                      <ImageIcon size={15} className="text-orange-500" />
+                      Image (PNG)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadPdf}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-[12.5px] font-medium text-gray-800 active:bg-orange-50"
+                    >
+                      <FileText size={15} className="text-orange-500" />
+                      PDF
+                    </button>
+                  </div>
+                </>
               )}
             </div>
 
             <button
               type="button"
+              disabled={!!exporting}
               onClick={handleCopyBill}
-              className="press-scale h-10 rounded-xl text-[12.5px] font-semibold text-white bg-gradient-to-br from-orange-500 to-orange-600 shadow-md shadow-orange-500/25 flex items-center justify-center gap-1.5"
+              className="press-scale h-10 rounded-xl text-[12.5px] font-semibold text-white bg-gradient-to-br from-orange-500 to-orange-600 shadow-md shadow-orange-500/25 flex items-center justify-center gap-1.5 disabled:opacity-60"
             >
               <Copy size={14} />
               Copy Bill

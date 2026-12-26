@@ -1,4 +1,4 @@
-import { Bell, Check, Loader2 } from "lucide-react";
+import { Bell, Check, Loader2, Pencil } from "lucide-react";
 import { formatDisplayDate } from "../../utils/formatDate";
 import { calcDayTotals, itemLineTotal } from "../../utils/datewiseCalc";
 
@@ -12,6 +12,7 @@ const DatewiseBillDetailView = ({
   onMarkPaid,
   onPaidExtra,
   onReminder,
+  onEdit,
   deleting,
   markingPaid,
   payingExtra = false,
@@ -35,7 +36,7 @@ const DatewiseBillDetailView = ({
   const days = bill.days || [];
 
   return (
-    <div className="px-3.5 py-3 space-y-2.5 pb-52">
+    <div className="px-3.5 py-3 space-y-2.5 pb-64">
       <div className="bg-white rounded-xl border border-gray-100 p-3 space-y-1">
         <p className="text-[11px] font-semibold text-orange-600 uppercase tracking-wide">
           Date-wise Bill
@@ -154,6 +155,17 @@ const DatewiseBillDetailView = ({
               {bill.reminder_count || 0}
             </span>
           </button>
+
+          {onEdit ? (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="press-scale w-full h-11 rounded-xl text-[12.5px] font-semibold text-orange-600 bg-orange-50 border border-orange-200 flex items-center justify-center gap-1.5 active:bg-orange-100"
+            >
+              <Pencil size={14} />
+              Edit Bill
+            </button>
+          ) : null}
 
           <div className={`grid gap-2 ${!bill.is_paid ? "grid-cols-2" : "grid-cols-3"}`}>
             {!bill.is_paid ? (

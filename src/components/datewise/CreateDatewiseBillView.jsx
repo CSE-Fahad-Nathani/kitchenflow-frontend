@@ -43,6 +43,7 @@ const CreateDatewiseBillView = ({
   onAddCustomerNow,
   submitting,
   onPreview,
+  isEditing = false,
 }) => {
   const [customerCollapsed, setCustomerCollapsed] = useState(false);
 
@@ -450,11 +451,11 @@ const CreateDatewiseBillView = ({
               {submitting ? (
                 <>
                   <Loader2 size={16} className="animate-spin" />
-                  Creating…
+                  {isEditing ? "Updating…" : "Creating…"}
                 </>
               ) : (
                 <>
-                  Preview Bill
+                  {isEditing ? "Update Bill" : "Preview Bill"}
                   <ArrowRight size={16} strokeWidth={2.5} />
                 </>
               )}

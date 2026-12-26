@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Plus } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { ArrowLeft, Loader2, Plus } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   createDatewiseBill,
   deleteDatewiseBill,
@@ -8,6 +8,7 @@ import {
   fetchDatewiseBills,
   increaseDatewiseBillReminder,
   markDatewiseBillPaid,
+  updateDatewiseBill,
 } from "../../api/datewiseBillApi";
 import { addCustomer } from "../../api/customerApi";
 import CreateDatewiseBillView from "../../components/datewise/CreateDatewiseBillView";
@@ -52,9 +53,22 @@ const initialCustomer = () => ({
   discount: "",
 });
 
+const toDateKey = (value) => String(value || "").slice(0, 10);
+
+const numberInput = (value, blankZero = false) => {
+  if (value == null || value === "") return "";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "";
+  if (blankZero && n === 0) return "";
+  return String(n);
+};
+
 const DatewiseBill = () => {
   const navigate = useNavigate();
   const toast = useToastStore();
+  const [searchParams] = useSearchParams();
+  const editBillId = searchParams.get("edit");
+  const editFromHistory = searchParams.get("from") === "history";
 
   const [view, setView] = useState("create"); // create | history | detail
 
@@ -64,6 +78,10 @@ const DatewiseBill = () => {
   const [saveNewCustomer, setSaveNewCustomer] = useState(true);
   const [addingCustomer, setAddingCustomer] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [isEditing, setIsEditing] = useState(Boolean(editBillId));
+  const [editingBillId, setEditingBillId] = useState(editBillId);
+  const [loadingEdit, setLoadingEdit] = useState(Boolean(editBillId));
+  const [returnToHistory, setReturnToHistory] = useState(false);
 
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
@@ -107,7 +125,68 @@ const DatewiseBill = () => {
     setDays([emptyDay()]);
     setActiveDayIndex(0);
     setSaveNewCustomer(true);
+    setIsEditing(false);
+    setEditingBillId(null);
   };
+
+  const applyBillToForm = (bill) => {
+    const loadedDays = (bill.days || []).map((day) => ({
+      localId: newLocalId(),
+      bill_date: toDateKey(day.bill_date) || todayInputValue(),
+      delivery_charge: numberInput(day.delivery_charge, true),
+      note: day.note || "",
+      items: (day.items || []).length
+        ? day.items.map((item) => ({
+            localId: newLocalId(),
+            dish_name: item.dish_name || "",
+            variant_name: item.variant_name || "",
+            quantity: numberInput(item.quantity) || "1",
+            price: numberInput(item.price),
+            note: item.note || "",
+            variants: [],
+          }))
+        : [emptyItem()],
+    }));
+
+    setCustomer({
+      customer_id: bill.customer_id || null,
+      customer_name: bill.customer_name || "",
+      customer_mobile: bill.customer_mobile || "",
+      discount: numberInput(bill.discount, true),
+    });
+    setDays(loadedDays.length ? loadedDays : [emptyDay()]);
+    setActiveDayIndex(0);
+    setSaveNewCustomer(!bill.customer_id);
+    setIsEditing(true);
+    setEditingBillId(bill.bill_id);
+    setView("create");
+  };
+
+  useEffect(() => {
+    if (!editBillId) return;
+
+    const run = async () => {
+      try {
+        setLoadingEdit(true);
+        const bill = await fetchDatewiseBillById(editBillId);
+        if (!bill) {
+          toast.error("Failed", "Unable to load bill for editing.");
+          navigate("/history", { state: { tab: "datewise" } });
+          return;
+        }
+        applyBillToForm(bill);
+      } catch (error) {
+        console.error(error);
+        toast.error("Failed", "Unable to load bill for editing.");
+        navigate("/history", { state: { tab: "datewise" } });
+      } finally {
+        setLoadingEdit(false);
+      }
+    };
+
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editBillId]);
 
   useEffect(() => {
     if (view !== "history") return;
@@ -344,6 +423,24 @@ const DatewiseBill = () => {
         days: daysPayload,
       };
 
+      if (isEditing && editingBillId) {
+        await updateDatewiseBill({
+          ...payload,
+          bill_id: editingBillId,
+        });
+
+        setPreviewBill({
+          ...payload,
+          bill_id: editingBillId,
+        });
+        setPreviewVariant("bill");
+        setPreviewOpen(true);
+        toast.success("Updated", "Date-wise bill updated.");
+        setReturnToHistory(editFromHistory);
+        resetCreateForm();
+        return;
+      }
+
       const response = await createDatewiseBill(payload);
       const billId = response?.data?.bill_id;
 
@@ -359,7 +456,8 @@ const DatewiseBill = () => {
       console.error(error);
       toast.error(
         "Failed",
-        error?.response?.data?.message || "Unable to create bill."
+        error?.response?.data?.message ||
+          (isEditing ? "Unable to update bill." : "Unable to create bill.")
       );
     } finally {
       setSubmitting(false);
@@ -457,9 +555,20 @@ const DatewiseBill = () => {
   const headerMeta = (() => {
     if (view === "create") {
       return {
-        eyebrow: "Date-wise Bill",
+        eyebrow: isEditing ? "Editing Date-wise Bill" : "Date-wise Bill",
         title: customer.customer_name.trim() || "New Date-wise Bill",
-        back: () => navigate("/orders"),
+        back: () => {
+          if (isEditing) {
+            resetCreateForm();
+            if (editFromHistory) {
+              navigate("/history", { state: { tab: "datewise" } });
+              return;
+            }
+            setView("history");
+            return;
+          }
+          navigate("/orders");
+        },
       };
     }
     if (view === "history") {
@@ -522,7 +631,11 @@ const DatewiseBill = () => {
         )}
       </header>
 
-      {view === "create" && (
+      {loadingEdit ? (
+        <div className="px-4 py-16 flex justify-center text-stone-400">
+          <Loader2 size={28} className="animate-spin" />
+        </div>
+      ) : view === "create" && (
         <CreateDatewiseBillView
           customer={customer}
           onCustomerChange={updateCustomer}
@@ -543,6 +656,7 @@ const DatewiseBill = () => {
           onAddCustomerNow={handleAddCustomerNow}
           submitting={submitting}
           onPreview={handlePreviewCreate}
+          isEditing={isEditing}
         />
       )}
 
@@ -573,6 +687,10 @@ const DatewiseBill = () => {
           onMarkPaid={handleMarkPaid}
           onReminder={handleReminder}
           onDelete={handleDelete}
+          onEdit={() => {
+            if (!detail) return;
+            applyBillToForm(detail);
+          }}
         />
       )}
 
@@ -584,6 +702,10 @@ const DatewiseBill = () => {
           setPreviewOpen(false);
           setPreviewBill(null);
           setPreviewVariant("bill");
+          if (returnToHistory) {
+            setReturnToHistory(false);
+            navigate("/history", { state: { tab: "datewise" } });
+          }
         }}
       />
     </div>

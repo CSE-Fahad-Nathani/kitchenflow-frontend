@@ -17,8 +17,12 @@ import Credits from "./pages/Credits/Credits";
 import Settings from "./pages/Settings/Settings";
 import ToastLab from "./pages/ToastLab/ToastLab";
 import DeliveryRoute from "./pages/DeliveryRoute/DeliveryRoute";
+import KitchenList from "./pages/KitchenList/KitchenList";
+import KitchenListUI from "./pages/KitchenListUI/KitchenListUI";
+import Billboard from "./pages/Billboard/Billboard";
 import BillDesigns from "./pages/BillDesigns/BillDesigns";
 import HistoryDesign from "./pages/HistoryDesign/HistoryDesign";
+import NewDesignBill from "./pages/NewDesignBill/NewDesignBill";
 
 function App() {
   return (
@@ -35,6 +39,9 @@ function App() {
           <Route path="/orders/calendar" element={<CalendarBill />} />
           <Route path="/history" element={<History />} />
           <Route path="/delivery-route" element={<DeliveryRoute />} />
+          <Route path="/kitchen-list" element={<KitchenList />} />
+          <Route path="/kitchen-list-UI" element={<KitchenListUI />} />
+          <Route path="/billboard" element={<Billboard />} />
 
           <Route path="/credits" element={<Credits />} />
           <Route path="/credits/today" element={<Credits />} />
@@ -47,6 +54,7 @@ function App() {
           <Route path="/toast" element={<ToastLab />} />
           <Route path="/billDesigns" element={<BillDesigns />} />
           <Route path="/historyDesign" element={<HistoryDesign />} />
+          <Route path="/newDesignBill" element={<NewDesignBill />} />
 
           <Route path="*" element={<Navigate to="/home" replace />} />
         </Routes>

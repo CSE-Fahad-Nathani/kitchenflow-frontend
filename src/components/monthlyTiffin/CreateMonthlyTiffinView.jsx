@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowRight,
   CalendarDays,
@@ -36,48 +36,13 @@ const DishCard = ({
   onRemove,
 }) => {
   const dishRef = useRef(dish);
-  const holdTimeoutRef = useRef(null);
-  const holdIntervalRef = useRef(null);
   dishRef.current = dish;
-
-  const stopHold = () => {
-    if (holdTimeoutRef.current) {
-      clearTimeout(holdTimeoutRef.current);
-      holdTimeoutRef.current = null;
-    }
-    if (holdIntervalRef.current) {
-      clearInterval(holdIntervalRef.current);
-      holdIntervalRef.current = null;
-    }
-  };
-
-  useEffect(() => stopHold, []);
 
   const stepQuantity = (delta) => {
     const current = dishRef.current;
     const nextQty = Math.max(1, Number(current.quantity || 1) + delta);
     if (nextQty === Number(current.quantity)) return;
     onChange({ quantity: String(nextQty) });
-  };
-
-  const startHold = (delta) => (e) => {
-    e.preventDefault();
-    stopHold();
-    stepQuantity(delta);
-
-    let ticks = 0;
-    holdTimeoutRef.current = setTimeout(() => {
-      holdIntervalRef.current = setInterval(() => {
-        ticks += 1;
-        stepQuantity(delta);
-        if (ticks === 10) {
-          clearInterval(holdIntervalRef.current);
-          holdIntervalRef.current = setInterval(() => {
-            stepQuantity(delta);
-          }, 50);
-        }
-      }, 110);
-    }, 350);
   };
 
   const updateQuantity = (next) => {
@@ -195,12 +160,8 @@ const DishCard = ({
           <div className="flex items-center bg-stone-50 border border-stone-200 rounded-xl h-10 mt-1 select-none">
             <button
               type="button"
-              onPointerDown={startHold(-1)}
-              onPointerUp={stopHold}
-              onPointerLeave={stopHold}
-              onPointerCancel={stopHold}
-              onContextMenu={(e) => e.preventDefault()}
-              className="press-scale w-8 h-full flex items-center justify-center text-stone-600 active:text-orange-600 touch-none"
+              onClick={() => stepQuantity(-1)}
+              className="press-scale w-8 h-full flex items-center justify-center text-stone-600 active:text-orange-600"
               aria-label="Decrease quantity"
             >
               <Minus size={14} strokeWidth={2.5} />
@@ -217,12 +178,8 @@ const DishCard = ({
             />
             <button
               type="button"
-              onPointerDown={startHold(1)}
-              onPointerUp={stopHold}
-              onPointerLeave={stopHold}
-              onPointerCancel={stopHold}
-              onContextMenu={(e) => e.preventDefault()}
-              className="press-scale w-8 h-full flex items-center justify-center text-stone-600 active:text-orange-600 touch-none"
+              onClick={() => stepQuantity(1)}
+              className="press-scale w-8 h-full flex items-center justify-center text-stone-600 active:text-orange-600"
               aria-label="Increase quantity"
             >
               <Plus size={14} strokeWidth={2.5} />
@@ -303,6 +260,7 @@ const CreateMonthlyTiffinView = ({
   onAddCustomerNow,
   submitting,
   onPreview,
+  isEditing = false,
 }) => {
   const [detailsCollapsed, setDetailsCollapsed] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(true);
@@ -644,11 +602,11 @@ const CreateMonthlyTiffinView = ({
               {submitting ? (
                 <>
                   <Loader2 size={16} className="animate-spin" />
-                  Creating…
+                  {isEditing ? "Updating…" : "Creating…"}
                 </>
               ) : (
                 <>
-                  Preview Bill
+                  {isEditing ? "Update Bill" : "Preview Bill"}
                   <ArrowRight size={16} strokeWidth={2.5} />
                 </>
               )}

@@ -5,6 +5,11 @@ export const createDatewiseBill = async (payload) => {
   return response.data;
 };
 
+export const updateDatewiseBill = async (payload) => {
+  const response = await api.put("/datewise-bills/update", payload);
+  return response.data;
+};
+
 export const fetchDatewiseBills = async (search = "") => {
   const response = await api.get("/datewise-bills", {
     params: search.trim() ? { search: search.trim() } : {},

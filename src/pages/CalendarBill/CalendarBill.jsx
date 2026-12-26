@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Plus } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { ArrowLeft, Loader2, Plus } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   createCalendarBill,
   deleteCalendarBill,
   fetchCalendarBillById,
   increaseCalendarBillReminder,
   markCalendarBillPaid,
+  updateCalendarBill,
 } from "../../api/calendarBillApi";
 import {
   clearOpenCreditsForCustomer,
@@ -42,9 +43,20 @@ const initialCustomer = () => ({
   customer_mobile: "",
 });
 
+const numberInput = (value, blankZero = false) => {
+  if (value == null || value === "") return "";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "";
+  if (blankZero && n === 0) return "";
+  return String(n);
+};
+
 const CalendarBill = () => {
   const navigate = useNavigate();
   const toast = useToastStore();
+  const [searchParams] = useSearchParams();
+  const editBillId = searchParams.get("edit");
+  const editFromHistory = searchParams.get("from") === "history";
 
   const [view, setView] = useState("create");
 
@@ -56,6 +68,10 @@ const CalendarBill = () => {
   const [saveNewCustomer, setSaveNewCustomer] = useState(true);
   const [addingCustomer, setAddingCustomer] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [isEditing, setIsEditing] = useState(Boolean(editBillId));
+  const [editingBillId, setEditingBillId] = useState(editBillId);
+  const [loadingEdit, setLoadingEdit] = useState(Boolean(editBillId));
+  const [returnToHistory, setReturnToHistory] = useState(false);
 
   const [pendingCredit, setPendingCredit] = useState(null);
   const [creditLoading, setCreditLoading] = useState(false);
@@ -176,7 +192,60 @@ const CalendarBill = () => {
     setShowDates(true);
     setSaveNewCustomer(true);
     setPendingCredit(null);
+    setIsEditing(false);
+    setEditingBillId(null);
   };
+
+  const applyBillToForm = (bill) => {
+    const loadedDishes = (bill.dishes || []).map((dish) => ({
+      localId: newLocalId(),
+      dish_name: dish.dish_name || "",
+      rate_per_day: numberInput(dish.rate_per_day),
+      quantity: numberInput(dish.quantity) || "1",
+      delivery_charge_per_day: numberInput(dish.delivery_charge_per_day, true),
+      dates: normalizeDates(dish.dates || []),
+    }));
+
+    setCustomer({
+      customer_id: bill.customer_id || null,
+      customer_name: bill.customer_name || "",
+      customer_mobile: bill.customer_mobile || "",
+    });
+    setDiscount(numberInput(bill.discount, true));
+    setDishes(loadedDishes.length ? loadedDishes : [emptyDish()]);
+    setActiveDishIndex(0);
+    setShowDates(bill.show_dates !== false);
+    setSaveNewCustomer(!bill.customer_id);
+    setIsEditing(true);
+    setEditingBillId(bill.bill_id);
+    setView("create");
+  };
+
+  useEffect(() => {
+    if (!editBillId) return;
+
+    const run = async () => {
+      try {
+        setLoadingEdit(true);
+        const bill = await fetchCalendarBillById(editBillId);
+        if (!bill) {
+          toast.error("Failed", "Unable to load bill for editing.");
+          navigate("/history", { state: { tab: "calendar" } });
+          return;
+        }
+        applyBillToForm(bill);
+      } catch (error) {
+        console.error(error);
+        toast.error("Failed", "Unable to load bill for editing.");
+        navigate("/history", { state: { tab: "calendar" } });
+      } finally {
+        setLoadingEdit(false);
+      }
+    };
+
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editBillId]);
 
   useEffect(() => {
     if (view !== "detail" || !selectedId) return;
@@ -315,6 +384,24 @@ const CalendarBill = () => {
         dishes: dishesPayload,
       };
 
+      if (isEditing && editingBillId) {
+        await updateCalendarBill({
+          ...payload,
+          bill_id: editingBillId,
+        });
+
+        setPreviewBill({
+          ...payload,
+          bill_id: editingBillId,
+        });
+        setPreviewVariant("bill");
+        setPreviewOpen(true);
+        toast.success("Updated", "Calendar bill updated.");
+        setReturnToHistory(editFromHistory);
+        resetCreateForm();
+        return;
+      }
+
       const response = await createCalendarBill(payload);
       const billId = response?.data?.bill_id;
 
@@ -330,7 +417,8 @@ const CalendarBill = () => {
       console.error(error);
       toast.error(
         "Failed",
-        error?.response?.data?.message || "Unable to create bill."
+        error?.response?.data?.message ||
+          (isEditing ? "Unable to update bill." : "Unable to create bill.")
       );
     } finally {
       setSubmitting(false);
@@ -432,9 +520,20 @@ const CalendarBill = () => {
           },
         }
       : {
-          eyebrow: "Calendar Bill",
+          eyebrow: isEditing ? "Editing Calendar Bill" : "Calendar Bill",
           title: (customer.customer_name || "").trim() || "New Calendar Bill",
-          back: () => navigate("/orders"),
+          back: () => {
+            if (isEditing) {
+              resetCreateForm();
+              if (editFromHistory) {
+                navigate("/history", { state: { tab: "calendar" } });
+                return;
+              }
+              setView("create");
+              return;
+            }
+            navigate("/orders");
+          },
         };
 
   return (
@@ -472,7 +571,11 @@ const CalendarBill = () => {
         )}
       </header>
 
-      {view === "create" && (
+      {loadingEdit ? (
+        <div className="px-4 py-16 flex justify-center text-stone-400">
+          <Loader2 size={28} className="animate-spin" />
+        </div>
+      ) : view === "create" && (
         <CreateCalendarBillView
           customer={customer}
           onCustomerChange={updateCustomer}
@@ -514,6 +617,7 @@ const CalendarBill = () => {
           onClearPendingCredit={handleClearPendingCredit}
           submitting={submitting}
           onPreview={handlePreviewCreate}
+          isEditing={isEditing}
         />
       )}
 
@@ -531,6 +635,10 @@ const CalendarBill = () => {
           onMarkPaid={handleMarkPaid}
           onReminder={handleReminder}
           onDelete={handleDelete}
+          onEdit={() => {
+            if (!detail) return;
+            applyBillToForm(detail);
+          }}
         />
       )}
 
@@ -542,6 +650,10 @@ const CalendarBill = () => {
           setPreviewOpen(false);
           setPreviewBill(null);
           setPreviewVariant("bill");
+          if (returnToHistory) {
+            setReturnToHistory(false);
+            navigate("/history", { state: { tab: "calendar" } });
+          }
         }}
       />
     </div>

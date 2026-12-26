@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowRight,
   CalendarDays,
@@ -28,22 +28,7 @@ const money = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 
 const QtyStepper = ({ value, onChange }) => {
   const valRef = useRef(value);
-  const holdTimeoutRef = useRef(null);
-  const holdIntervalRef = useRef(null);
   valRef.current = value;
-
-  const stopHold = () => {
-    if (holdTimeoutRef.current) {
-      clearTimeout(holdTimeoutRef.current);
-      holdTimeoutRef.current = null;
-    }
-    if (holdIntervalRef.current) {
-      clearInterval(holdIntervalRef.current);
-      holdIntervalRef.current = null;
-    }
-  };
-
-  useEffect(() => stopHold, []);
 
   const step = (delta) => {
     const next = Math.max(1, (Number(valRef.current) || 1) + delta);
@@ -51,34 +36,12 @@ const QtyStepper = ({ value, onChange }) => {
     onChange(next);
   };
 
-  const startHold = (delta) => (e) => {
-    e.preventDefault();
-    stopHold();
-    step(delta);
-
-    let ticks = 0;
-    holdTimeoutRef.current = setTimeout(() => {
-      holdIntervalRef.current = setInterval(() => {
-        ticks += 1;
-        step(delta);
-        if (ticks === 10) {
-          clearInterval(holdIntervalRef.current);
-          holdIntervalRef.current = setInterval(() => step(delta), 50);
-        }
-      }, 110);
-    }, 350);
-  };
-
   return (
     <div className="flex items-center bg-stone-50 border border-stone-200 rounded-xl h-10 select-none">
       <button
         type="button"
-        onPointerDown={startHold(-1)}
-        onPointerUp={stopHold}
-        onPointerLeave={stopHold}
-        onPointerCancel={stopHold}
-        onContextMenu={(e) => e.preventDefault()}
-        className="press-scale w-8 h-full flex items-center justify-center text-stone-600 active:text-orange-600 touch-none"
+        onClick={() => step(-1)}
+        className="press-scale w-8 h-full flex items-center justify-center text-stone-600 active:text-orange-600"
         aria-label="Decrease quantity"
       >
         <Minus size={14} strokeWidth={2.5} />
@@ -93,12 +56,8 @@ const QtyStepper = ({ value, onChange }) => {
       />
       <button
         type="button"
-        onPointerDown={startHold(1)}
-        onPointerUp={stopHold}
-        onPointerLeave={stopHold}
-        onPointerCancel={stopHold}
-        onContextMenu={(e) => e.preventDefault()}
-        className="press-scale w-8 h-full flex items-center justify-center text-stone-600 active:text-orange-600 touch-none"
+        onClick={() => step(1)}
+        className="press-scale w-8 h-full flex items-center justify-center text-stone-600 active:text-orange-600"
         aria-label="Increase quantity"
       >
         <Plus size={14} strokeWidth={2.5} />
@@ -133,6 +92,7 @@ const CreateCalendarBillView = ({
   onClearPendingCredit,
   submitting,
   onPreview,
+  isEditing = false,
 }) => {
   const [customerCollapsed, setCustomerCollapsed] = useState(false);
 
@@ -669,11 +629,11 @@ const CreateCalendarBillView = ({
               {submitting ? (
                 <>
                   <Loader2 size={16} className="animate-spin" />
-                  Saving…
+                  {isEditing ? "Updating…" : "Saving…"}
                 </>
               ) : (
                 <>
-                  Preview Bill
+                  {isEditing ? "Update Bill" : "Preview Bill"}
                   <ArrowRight size={16} strokeWidth={2.5} />
                 </>
               )}

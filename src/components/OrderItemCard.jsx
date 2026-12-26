@@ -18,26 +18,17 @@ const OrderItemCard = ({
 }) => {
   const [suggestions, setSuggestions] = useState([]);
   const [searching, setSearching] = useState(false);
-  const lastSelectedRef = useRef("");
+  const [nameEditing, setNameEditing] = useState(() => !item.dish_name?.trim());
+  const [nameDirty, setNameDirty] = useState(false);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [draftName, setDraftName] = useState(item.dish_name || "");
+  const nameWrapRef = useRef(null);
   const requestIdRef = useRef(0);
   const itemRef = useRef(item);
-  const holdTimeoutRef = useRef(null);
-  const holdIntervalRef = useRef(null);
+  const draftNameRef = useRef(draftName);
 
   itemRef.current = item;
-
-  const stopHold = () => {
-    if (holdTimeoutRef.current) {
-      clearTimeout(holdTimeoutRef.current);
-      holdTimeoutRef.current = null;
-    }
-    if (holdIntervalRef.current) {
-      clearInterval(holdIntervalRef.current);
-      holdIntervalRef.current = null;
-    }
-  };
-
-  useEffect(() => stopHold, []);
+  draftNameRef.current = draftName;
 
   const stepQuantity = (delta) => {
     const current = itemRef.current;
@@ -51,39 +42,87 @@ const OrderItemCard = ({
     });
   };
 
-  const startHold = (delta) => (e) => {
-    e.preventDefault();
-    stopHold();
-    stepQuantity(delta);
-
-    let ticks = 0;
-    holdTimeoutRef.current = setTimeout(() => {
-      holdIntervalRef.current = setInterval(() => {
-        ticks += 1;
-        stepQuantity(delta);
-        if (ticks === 10) {
-          clearInterval(holdIntervalRef.current);
-          holdIntervalRef.current = setInterval(() => {
-            stepQuantity(delta);
-          }, 50);
-        }
-      }, 110);
-    }, 350);
-  };
-
-  const debouncedDishName = useDebouncedValue(item.dish_name, 350);
+  const debouncedDishName = useDebouncedValue(draftName, 350);
   const isNewDishCandidate = Boolean(item.dish_name?.trim() && !item.dish_id);
   const isComplete = Boolean(item.dish_name?.trim() && Number(item.total) > 0);
   const showCompact = !isActive && isComplete;
+  const showNameInput = nameEditing || !item.dish_name?.trim();
 
-  useEffect(() => {
-    if (!debouncedDishName.trim()) {
-      setSuggestions([]);
-      setSearching(false);
+  const lockDishName = () => {
+    requestIdRef.current += 1;
+    setNameEditing(false);
+    setNameDirty(false);
+    setSuggestionsOpen(false);
+    setSuggestions([]);
+    setSearching(false);
+  };
+
+  const commitTypedName = () => {
+    const typed = draftNameRef.current.trim();
+    const current = itemRef.current;
+
+    if (!typed) {
+      if (current.dish_name?.trim()) {
+        setDraftName(current.dish_name);
+        lockDishName();
+      } else {
+        setNameDirty(false);
+        setSuggestionsOpen(false);
+        setSuggestions([]);
+        setSearching(false);
+      }
       return;
     }
 
-    if (debouncedDishName === lastSelectedRef.current) {
+    if (typed !== (current.dish_name || "").trim()) {
+      onChange(index, {
+        ...current,
+        dish_name: typed,
+        dish_id: null,
+        variant_id: null,
+        variants: [],
+        saveNewDish: true,
+      });
+    }
+
+    setDraftName(typed);
+    lockDishName();
+  };
+
+  const selectDish = (dish) => {
+    const current = itemRef.current;
+    const dishVariants = dish.variants || [];
+    const single = dishVariants.length === 1 ? dishVariants[0] : null;
+    const qty = Number(current.quantity || 1);
+
+    requestIdRef.current += 1;
+    onChange(index, {
+      ...current,
+      dish_id: dish.dish_id,
+      dish_name: dish.dish_name,
+      variant_id: single ? single.variant_id : null,
+      variant_name: single ? single.variant_name : "",
+      unit_price: single ? Number(single.price) : 0,
+      total: single ? Number(single.price) * qty : 0,
+      variants: dishVariants,
+      saveNewDish: false,
+    });
+    setDraftName(dish.dish_name);
+    lockDishName();
+  };
+
+  useEffect(() => {
+    if (nameEditing) return;
+    setDraftName(item.dish_name || "");
+  }, [item.dish_name, nameEditing]);
+
+  useEffect(() => {
+    if (
+      !nameEditing ||
+      !nameDirty ||
+      !suggestionsOpen ||
+      !debouncedDishName.trim()
+    ) {
       setSuggestions([]);
       setSearching(false);
       return;
@@ -96,7 +135,7 @@ const OrderItemCard = ({
       try {
         const data = await searchDishes(debouncedDishName);
         if (requestId !== requestIdRef.current) return;
-        setSuggestions(data);
+        setSuggestions(data || []);
       } catch (error) {
         console.error(error);
         if (requestId !== requestIdRef.current) return;
@@ -109,24 +148,24 @@ const OrderItemCard = ({
     };
 
     fetchData();
-  }, [debouncedDishName]);
+  }, [debouncedDishName, nameDirty, nameEditing, suggestionsOpen]);
+
+  useEffect(() => {
+    if (!nameEditing) return undefined;
+
+    const onDoc = (e) => {
+      if (!nameWrapRef.current?.contains(e.target)) commitTypedName();
+    };
+
+    document.addEventListener("pointerdown", onDoc);
+    return () => document.removeEventListener("pointerdown", onDoc);
+  }, [nameEditing, index, onChange]);
 
   const updateField = (field, value) => {
-    if (field === "dish_name") {
-      lastSelectedRef.current = "";
-    }
-
     const updated = {
       ...item,
       [field]: value,
     };
-
-    if (field === "dish_name") {
-      updated.dish_id = null;
-      updated.variant_id = null;
-      updated.variants = [];
-      updated.saveNewDish = true;
-    }
 
     if (field === "quantity" || field === "unit_price") {
       updated.total = Number(updated.quantity) * Number(updated.unit_price);
@@ -218,60 +257,72 @@ const OrderItemCard = ({
           </span>
         </div>
 
-        <div className="relative flex-1 min-w-0">
-          <input
-            placeholder="Search or type dish name"
-            value={item.dish_name}
-            onChange={(e) => updateField("dish_name", e.target.value)}
-            className={`${inputClass} font-semibold ${searching ? "pr-8" : ""}`}
-          />
-
-          {searching && (
-            <Loader2
-              size={14}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-orange-400 animate-spin"
+        {showNameInput ? (
+          <div ref={nameWrapRef} className="relative flex-1 min-w-0">
+            <input
+              autoFocus={isActive}
+              placeholder="Search or type dish name"
+              value={draftName}
+              onChange={(e) => {
+                setDraftName(e.target.value);
+                setNameDirty(true);
+                setSuggestionsOpen(true);
+                setNameEditing(true);
+              }}
+              className={`${inputClass} font-semibold ${searching ? "pr-8" : ""}`}
             />
-          )}
 
-          {suggestions.length > 0 && !searching && (
-            <div className="animate-dropdown absolute left-0 right-0 mt-1 bg-white border border-stone-200 rounded-xl shadow-lg z-20 max-h-40 overflow-y-auto scrollbar-none">
-              {suggestions.map((dish) => (
-                <button
-                  key={dish.dish_id}
-                  type="button"
-                  onClick={() => {
-                    lastSelectedRef.current = dish.dish_name;
-                    const dishVariants = dish.variants || [];
-                    const single =
-                      dishVariants.length === 1 ? dishVariants[0] : null;
-                    const qty = Number(item.quantity || 1);
+            {searching && (
+              <Loader2
+                size={14}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-orange-400 animate-spin"
+              />
+            )}
 
-                    onChange(index, {
-                      ...item,
-                      dish_id: dish.dish_id,
-                      dish_name: dish.dish_name,
-                      variant_id: single ? single.variant_id : null,
-                      variant_name: single ? single.variant_name : "",
-                      unit_price: single ? Number(single.price) : 0,
-                      total: single ? Number(single.price) * qty : 0,
-                      variants: dishVariants,
-                      saveNewDish: false,
-                    });
-                    setSuggestions([]);
-                  }}
-                  className="w-full text-left px-3 py-2.5 text-[13px] font-medium text-stone-800 active:bg-orange-50 border-b border-stone-100 last:border-0 flex items-center justify-between gap-2"
-                >
-                  <span className="truncate">{dish.dish_name}</span>
-                  {dish.variants?.length === 1 && (
-                    <span className="text-[11.5px] font-semibold text-orange-600 tabular-nums shrink-0">
-                      ₹{dish.variants[0].price}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+            {suggestionsOpen &&
+              nameDirty &&
+              suggestions.length > 0 &&
+              !searching && (
+                <div className="animate-dropdown absolute left-0 right-0 mt-1 bg-white border border-stone-200 rounded-xl shadow-lg z-20 max-h-40 overflow-y-auto scrollbar-none">
+                  {suggestions.map((dish) => (
+                    <button
+                      key={dish.dish_id}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => selectDish(dish)}
+                      className="w-full text-left px-3 py-2.5 text-[13px] font-medium text-stone-800 active:bg-orange-50 border-b border-stone-100 last:border-0 flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate">{dish.dish_name}</span>
+                      {dish.variants?.length === 1 && (
+                        <span className="text-[11.5px] font-semibold text-orange-600 tabular-nums shrink-0">
+                          ₹{dish.variants[0].price}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+          </div>
+        ) : (
+          <div className="flex-1 min-w-0 h-10 px-2.5 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-stone-900 truncate">
+              {item.dish_name}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftName(item.dish_name || "");
+                setNameEditing(true);
+                setNameDirty(false);
+                setSuggestionsOpen(false);
+                setSuggestions([]);
+              }}
+              className="press-scale h-7 px-2 rounded-lg text-[11px] font-semibold text-orange-700 bg-white border border-orange-200"
+            >
+              Change
+            </button>
+          </div>
+        )}
 
         <button
           type="button"
@@ -345,17 +396,13 @@ const OrderItemCard = ({
         </datalist>
       </div>
 
-      {/* Qty (Hold to Auto-Increment) / Price / Total */}
+      {/* Qty (tap to step) / Price / Total */}
       <div className="grid grid-cols-[auto_1fr_1fr] gap-2">
         <div className="flex items-center bg-stone-50 border border-stone-200 rounded-xl h-10 select-none">
           <button
             type="button"
-            onPointerDown={startHold(-1)}
-            onPointerUp={stopHold}
-            onPointerLeave={stopHold}
-            onPointerCancel={stopHold}
-            onContextMenu={(e) => e.preventDefault()}
-            className="press-scale w-8 h-full flex items-center justify-center text-stone-600 active:text-orange-600 touch-none"
+            onClick={() => stepQuantity(-1)}
+            className="press-scale w-8 h-full flex items-center justify-center text-stone-600 active:text-orange-600"
             aria-label="Decrease quantity"
           >
             <Minus size={14} strokeWidth={2.5} />
@@ -374,12 +421,8 @@ const OrderItemCard = ({
 
           <button
             type="button"
-            onPointerDown={startHold(1)}
-            onPointerUp={stopHold}
-            onPointerLeave={stopHold}
-            onPointerCancel={stopHold}
-            onContextMenu={(e) => e.preventDefault()}
-            className="press-scale w-8 h-full flex items-center justify-center text-stone-600 active:text-orange-600 touch-none"
+            onClick={() => stepQuantity(1)}
+            className="press-scale w-8 h-full flex items-center justify-center text-stone-600 active:text-orange-600"
             aria-label="Increase quantity"
           >
             <Plus size={14} strokeWidth={2.5} />

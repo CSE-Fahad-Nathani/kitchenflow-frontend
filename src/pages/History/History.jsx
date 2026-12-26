@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, Loader2, RefreshCw, Search, Wallet, X } from "lucide-react";
 import {
   fetchOrders,
@@ -51,7 +51,13 @@ import { createPaidExtra } from "../../api/customerCreditApi";
 import { recordPartialPayment } from "../../api/orderApi";
 
 const History = () => {
-  const [activeTab, setActiveTab] = useState("standard");
+  const location = useLocation();
+  const [activeTab, setActiveTab] = useState(() => {
+    const tab = location.state?.tab;
+    return ["standard", "monthly", "datewise", "calendar"].includes(tab)
+      ? tab
+      : "standard";
+  });
   const [orders, setOrders] = useState([]);
   const [tiffinBills, setTiffinBills] = useState([]);
   const [datewiseBills, setDatewiseBills] = useState([]);
@@ -377,6 +383,21 @@ const History = () => {
   const handleEdit = (order) => {
     loadOrder(order);
     navigate("/orders/standard");
+  };
+
+  const handleEditTiffin = (bill) => {
+    setSelectedTiffin(null);
+    navigate(`/orders/monthly-tiffin?edit=${bill.bill_id}&from=history`);
+  };
+
+  const handleEditDatewise = (bill) => {
+    setSelectedDatewise(null);
+    navigate(`/orders/datewise?edit=${bill.bill_id}&from=history`);
+  };
+
+  const handleEditCalendar = (bill) => {
+    setSelectedCalendar(null);
+    navigate(`/orders/calendar?edit=${bill.bill_id}&from=history`);
   };
 
   const handleMarkPaid = (order_id) => {
@@ -1270,6 +1291,7 @@ const History = () => {
             onMarkPaid={() => handleMarkTiffinPaid(selectedTiffin.bill_id)}
             onPaidExtra={() => openPaidExtra("monthly_tiffin", selectedTiffin)}
             onReminder={() => handleTiffinReminder(selectedTiffin.bill_id)}
+            onEdit={() => handleEditTiffin(selectedTiffin)}
           />
         </div>
       ) : null}
@@ -1320,6 +1342,7 @@ const History = () => {
             onMarkPaid={() => handleMarkDatewisePaid(selectedDatewise.bill_id)}
             onPaidExtra={() => openPaidExtra("datewise", selectedDatewise)}
             onReminder={() => handleDatewiseReminder(selectedDatewise.bill_id)}
+            onEdit={() => handleEditDatewise(selectedDatewise)}
           />
         </div>
       ) : null}
@@ -1370,6 +1393,7 @@ const History = () => {
             onMarkPaid={() => handleMarkCalendarPaid(selectedCalendar.bill_id)}
             onPaidExtra={() => openPaidExtra("calendar", selectedCalendar)}
             onReminder={() => handleCalendarReminder(selectedCalendar.bill_id)}
+            onEdit={() => handleEditCalendar(selectedCalendar)}
           />
         </div>
       ) : null}

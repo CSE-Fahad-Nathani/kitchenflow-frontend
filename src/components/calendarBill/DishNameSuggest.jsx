@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 /** Frontend-only dish name suggestions for Calendar Bill */
 export const CALENDAR_DISH_SUGGESTIONS = [
@@ -18,32 +18,88 @@ const DishNameSuggest = ({
   placeholder = "e.g. Veg-Tiffin",
   className = "",
 }) => {
+  const wrapRef = useRef(null);
+  const draftRef = useRef(value);
+  const valueRef = useRef(value);
+  const [editing, setEditing] = useState(() => !value.trim());
+  const [dirty, setDirty] = useState(false);
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(value);
+
+  draftRef.current = draft;
+  valueRef.current = value;
 
   const filtered = useMemo(() => {
-    const q = value.trim().toLowerCase();
-    if (!q) return CALENDAR_DISH_SUGGESTIONS;
+    const q = draft.trim().toLowerCase();
+    if (!q) return [];
     return CALENDAR_DISH_SUGGESTIONS.filter((name) =>
       name.toLowerCase().includes(q)
     );
-  }, [value]);
+  }, [draft]);
 
-  const exactMatch = CALENDAR_DISH_SUGGESTIONS.some(
-    (name) => name.toLowerCase() === value.trim().toLowerCase()
-  );
+  const lockName = (nextName) => {
+    const typed = (nextName ?? draftRef.current).trim();
+    const current = (valueRef.current || "").trim();
+    const saved = typed || current;
+    if (saved && saved !== current) onChange?.(saved);
+    setDraft(saved);
+    setEditing(!saved);
+    setDirty(false);
+    setOpen(false);
+  };
 
-  const showList = open && filtered.length > 0 && !exactMatch;
+  useEffect(() => {
+    if (editing) return;
+    setDraft(value || "");
+    if (!value.trim()) setEditing(true);
+  }, [value, editing]);
+
+  useEffect(() => {
+    if (!editing) return undefined;
+
+    const onDoc = (e) => {
+      if (!wrapRef.current?.contains(e.target)) lockName();
+    };
+
+    document.addEventListener("pointerdown", onDoc);
+    return () => document.removeEventListener("pointerdown", onDoc);
+  }, [editing]);
+
+  const showInput = editing || !value.trim();
+  const showList = showInput && dirty && open && filtered.length > 0;
+
+  if (!showInput) {
+    return (
+      <div className="h-10 px-2.5 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-between gap-2">
+        <span className="text-[13px] font-semibold text-stone-900 truncate">
+          {value}
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            setDraft(value || "");
+            setEditing(true);
+            setDirty(false);
+            setOpen(false);
+          }}
+          className="press-scale h-7 px-2 rounded-lg text-[11px] font-semibold text-orange-700 bg-white border border-orange-200"
+        >
+          Change
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <div className="relative">
+    <div ref={wrapRef} className="relative">
       <input
         type="text"
-        value={value}
-        onChange={(e) => onChange?.(e.target.value)}
-        onFocus={() => setOpen(true)}
-        onBlur={() => {
-          // allow click on suggestion before closing
-          window.setTimeout(() => setOpen(false), 150);
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setDirty(true);
+          setOpen(true);
+          setEditing(true);
         }}
         placeholder={placeholder}
         autoComplete="off"
@@ -59,6 +115,9 @@ const DishNameSuggest = ({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 onChange?.(name);
+                setDraft(name);
+                setEditing(false);
+                setDirty(false);
                 setOpen(false);
               }}
               className="w-full text-left px-3 py-2 text-[12.5px] font-medium text-gray-700 active:bg-orange-50 border-b border-gray-50 last:border-0"
@@ -74,13 +133,20 @@ const DishNameSuggest = ({
         </div>
       ) : null}
 
-      {!value.trim() ? (
+      {!draft.trim() ? (
         <div className="flex flex-wrap gap-1 mt-1.5">
           {CALENDAR_DISH_SUGGESTIONS.slice(0, 4).map((name) => (
             <button
               key={name}
               type="button"
-              onClick={() => onChange?.(name)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onChange?.(name);
+                setDraft(name);
+                setEditing(false);
+                setDirty(false);
+                setOpen(false);
+              }}
               className="press-scale px-2 py-1 rounded-md text-[10.5px] font-semibold text-orange-700 bg-orange-50 border border-orange-100"
             >
               {name}

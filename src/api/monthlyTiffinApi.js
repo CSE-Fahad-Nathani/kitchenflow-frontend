@@ -5,6 +5,11 @@ export const createMonthlyTiffinBill = async (payload) => {
   return response.data;
 };
 
+export const updateMonthlyTiffinBill = async (payload) => {
+  const response = await api.put("/monthly-tiffin/update", payload);
+  return response.data;
+};
+
 export const fetchMonthlyTiffinBills = async (search = "") => {
   const response = await api.get("/monthly-tiffin", {
     params: search.trim() ? { search: search.trim() } : {},

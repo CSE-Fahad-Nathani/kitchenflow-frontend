@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Plus } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { ArrowLeft, Loader2, Plus } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   createMonthlyTiffinBill,
   deleteMonthlyTiffinBill,
@@ -8,6 +8,7 @@ import {
   fetchMonthlyTiffinBills,
   increaseMonthlyTiffinReminder,
   markMonthlyTiffinPaid,
+  updateMonthlyTiffinBill,
 } from "../../api/monthlyTiffinApi";
 import { addCustomer } from "../../api/customerApi";
 import CreateMonthlyTiffinView from "../../components/monthlyTiffin/CreateMonthlyTiffinView";
@@ -16,7 +17,11 @@ import MonthlyTiffinDetailView from "../../components/monthlyTiffin/MonthlyTiffi
 import TiffinBillPreviewModal from "../../components/monthlyTiffin/TiffinBillPreviewModal";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useToastStore } from "../../store/toastStore";
-import { calcTiffinBill, monthRangeInputValues } from "../../utils/tiffinCalc";
+import {
+  calcTiffinBill,
+  monthRangeInputValues,
+  normalizeTiffinDishes,
+} from "../../utils/tiffinCalc";
 
 const newLocalId = () =>
   typeof crypto !== "undefined" && crypto.randomUUID
@@ -44,9 +49,22 @@ const initialForm = () => {
   };
 };
 
+const toDateKey = (value) => String(value || "").slice(0, 10);
+
+const numberInput = (value, blankZero = false) => {
+  if (value == null || value === "") return "";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "";
+  if (blankZero && n === 0) return "";
+  return String(n);
+};
+
 const MonthlyTiffin = () => {
   const navigate = useNavigate();
   const toast = useToastStore();
+  const [searchParams] = useSearchParams();
+  const editBillId = searchParams.get("edit");
+  const editFromHistory = searchParams.get("from") === "history";
 
   const [view, setView] = useState("create"); // create | history | detail
 
@@ -57,6 +75,10 @@ const MonthlyTiffin = () => {
   const [saveNewCustomer, setSaveNewCustomer] = useState(true);
   const [addingCustomer, setAddingCustomer] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [isEditing, setIsEditing] = useState(Boolean(editBillId));
+  const [editingBillId, setEditingBillId] = useState(editBillId);
+  const [loadingEdit, setLoadingEdit] = useState(Boolean(editBillId));
+  const [returnToHistory, setReturnToHistory] = useState(false);
 
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
@@ -114,6 +136,43 @@ const MonthlyTiffin = () => {
     setActiveDishIndex(0);
     setExcludedDates([]);
     setSaveNewCustomer(true);
+    setIsEditing(false);
+    setEditingBillId(null);
+  };
+
+  const applyBillToForm = (bill) => {
+    const dishesList = normalizeTiffinDishes(bill);
+    setForm({
+      customer_id: bill.customer_id || null,
+      customer_name: bill.customer_name || "",
+      customer_mobile: bill.customer_mobile || "",
+      from_date: toDateKey(bill.from_date),
+      to_date: toDateKey(bill.to_date),
+      discount: numberInput(bill.discount, true),
+    });
+    setDishes(
+      (dishesList.length ? dishesList : [{}]).map((dish) => ({
+        localId: newLocalId(),
+        dish_name: dish.dish_name || "",
+        variant_name: dish.variant_name || "",
+        quantity: numberInput(dish.quantity) || "1",
+        rate_per_day: numberInput(dish.rate_per_day),
+        delivery_charge: numberInput(
+          dish.delivery_charge_per_day ?? dish.delivery_charge,
+          true
+        ),
+      }))
+    );
+    setActiveDishIndex(0);
+    setExcludedDates(
+      (bill.excluded_dates || [])
+        .map((row) => toDateKey(row?.excluded_date || row))
+        .filter(Boolean)
+    );
+    setSaveNewCustomer(!bill.customer_id);
+    setIsEditing(true);
+    setEditingBillId(bill.bill_id);
+    setView("create");
   };
 
   const handleAddDish = () => {
@@ -131,6 +190,32 @@ const MonthlyTiffin = () => {
       return prev;
     });
   };
+
+  useEffect(() => {
+    if (!editBillId) return;
+
+    const run = async () => {
+      try {
+        setLoadingEdit(true);
+        const bill = await fetchMonthlyTiffinBillById(editBillId);
+        if (!bill) {
+          toast.error("Failed", "Unable to load bill for editing.");
+          navigate("/history", { state: { tab: "monthly" } });
+          return;
+        }
+        applyBillToForm(bill);
+      } catch (error) {
+        console.error(error);
+        toast.error("Failed", "Unable to load bill for editing.");
+        navigate("/history", { state: { tab: "monthly" } });
+      } finally {
+        setLoadingEdit(false);
+      }
+    };
+
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editBillId]);
 
   // Drop excluded dates that fall outside the bill range
   useEffect(() => {
@@ -313,6 +398,25 @@ const MonthlyTiffin = () => {
         excluded_dates: excludedPayload,
       };
 
+      if (isEditing && editingBillId) {
+        await updateMonthlyTiffinBill({
+          ...payload,
+          bill_id: editingBillId,
+        });
+
+        setPreviewBill({
+          ...payload,
+          bill_id: editingBillId,
+          excluded_dates: excludedPayload,
+        });
+        setPreviewVariant("bill");
+        setPreviewOpen(true);
+        toast.success("Updated", "Monthly tiffin bill updated.");
+        setReturnToHistory(editFromHistory);
+        resetCreateForm();
+        return;
+      }
+
       const response = await createMonthlyTiffinBill(payload);
       const billId = response?.data?.bill_id;
 
@@ -331,7 +435,8 @@ const MonthlyTiffin = () => {
       console.error(error);
       toast.error(
         "Failed",
-        error?.response?.data?.message || "Unable to create bill."
+        error?.response?.data?.message ||
+          (isEditing ? "Unable to update bill." : "Unable to create bill.")
       );
     } finally {
       setSubmitting(false);
@@ -429,9 +534,20 @@ const MonthlyTiffin = () => {
   const headerMeta = (() => {
     if (view === "create") {
       return {
-        eyebrow: "Monthly Tiffin",
+        eyebrow: isEditing ? "Editing Tiffin Bill" : "Monthly Tiffin",
         title: form.customer_name.trim() || "New Tiffin Bill",
-        back: () => navigate("/orders"),
+        back: () => {
+          if (isEditing) {
+            resetCreateForm();
+            if (editFromHistory) {
+              navigate("/history", { state: { tab: "monthly" } });
+              return;
+            }
+            setView("history");
+            return;
+          }
+          navigate("/orders");
+        },
       };
     }
     if (view === "history") {
@@ -495,7 +611,11 @@ const MonthlyTiffin = () => {
         )}
       </header>
 
-      {view === "create" && (
+      {loadingEdit ? (
+        <div className="px-4 py-16 flex justify-center text-stone-400">
+          <Loader2 size={28} className="animate-spin" />
+        </div>
+      ) : view === "create" && (
         <CreateMonthlyTiffinView
           form={form}
           onFormChange={updateForm}
@@ -519,6 +639,7 @@ const MonthlyTiffin = () => {
           onAddCustomerNow={handleAddCustomerNow}
           submitting={submitting}
           onPreview={handlePreviewCreate}
+          isEditing={isEditing}
         />
       )}
 
@@ -549,6 +670,10 @@ const MonthlyTiffin = () => {
           onMarkPaid={handleMarkPaid}
           onReminder={handleReminder}
           onDelete={handleDelete}
+          onEdit={() => {
+            if (!detail) return;
+            applyBillToForm(detail);
+          }}
         />
       )}
 
@@ -560,6 +685,10 @@ const MonthlyTiffin = () => {
           setPreviewOpen(false);
           setPreviewBill(null);
           setPreviewVariant("bill");
+          if (returnToHistory) {
+            setReturnToHistory(false);
+            navigate("/history", { state: { tab: "monthly" } });
+          }
         }}
       />
     </div>
